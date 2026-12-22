@@ -1,0 +1,30 @@
+# CommandEasel. Saved changes apply the next time you open the palette.
+
+hotkey = "alt+space"
+# Used while another program (e.g. PowerToys) owns the hotkey above.
+fallback_hotkey = "ctrl+alt+space"
+# Do not open while a game runs in exclusive fullscreen.
+ignore_in_fullscreen = true
+
+# "auto" follows Windows, or pick "day" / "night".
+theme = "auto"
+animations = true
+
+# Install new versions from GitHub by itself.
+auto_update = true
+
+# {} is replaced by what you typed.
+search_url = "https://www.google.com/search?q={}"
+
+[convert]
+# "auto" follows the Windows region, or name one, such as "EUR".
+currency = "auto"
+other_currencies = ["USD", "EUR", "GBP"]
+# "auto" follows Windows, or name a city, such as "tokyo".
+time_zone = "auto"
+world_clock = ["local", "utc", "london", "new york", "los angeles", "berlin", "dubai", "india", "tokyo", "sydney"]
+
+[files]
+# Needs Everything (voidtools.com) to be running.
+enabled = true
+exclude = ['\node_modules\', '\.git\', '\$Recycle.Bin\', '\WinSxS\', '\__pycache__\', '\AppData\Local\Temp\']
