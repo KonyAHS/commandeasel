@@ -13,7 +13,7 @@ Press Alt+Space and type what you want. There are no prefixes to learn.
 [![Platform](https://img.shields.io/badge/platform-Windows_11-d9782d)](#quick-start)
 [![Rust](https://img.shields.io/badge/made_with-Rust-d9782d?logo=rust&logoColor=white)](docs/development.md)
 
-[Quick start](#quick-start) · [Features](#features) · [What to type](#what-to-type) · [Screenshots](#screenshots) · [Guide](docs/guide.md)
+[Quick start](#quick-start) · [Features](#features) · [What to type](#what-to-type) · [Performance](#performance) · [Screenshots](#screenshots) · [Guide](docs/guide.md)
 
 <img src="docs/screenshots/demo.webp" alt="Typing into CommandEasel: a currency conversion, a misspelled settings page, a time zone and a timer" width="900">
 
@@ -131,6 +131,22 @@ The last line also deletes your settings and history.
 | `github.com` | Open a website |
 | `lock`, `restart`, `empty recycle bin` | System commands. The drastic ones ask first |
 
+## Performance
+
+Compared with Command Palette from Microsoft PowerToys, on the same PC:
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/charts/memory-dark.svg">
+  <img src="docs/charts/memory-light.svg" alt="Memory in use. After starting: CommandEasel 3.8 MB, Command Palette 151 MB. While searching: 7.9 and 159 MB. 20 seconds after closing: 0.6 and 159 MB." width="860">
+</picture>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/charts/size-dark.svg">
+  <img src="docs/charts/size-light.svg" alt="Size. Download: CommandEasel 0.18 MB, Command Palette 72 MB. Installed: 0.39 and 179 MB." width="860">
+</picture>
+
+Searching takes about 0.25 ms per typed letter, and drawing the window about 1 ms. See [how this was measured](docs/performance.md).
+
 ## Screenshots
 
 <table>
@@ -155,6 +171,7 @@ Everything happens on your PC, and there is no telemetry. CommandEasel goes onli
 ## Learn more
 
 - **[Guide](docs/guide.md)**: every kind of result, the settings file, updates, and what to do when something doesn't work.
+- **[Performance](docs/performance.md)**: all the numbers, and how they were measured.
 - **[Development](docs/development.md)**: adding your own results, the code layout, tests and releases.
 
 ## Contributing
