@@ -28,8 +28,8 @@ Opening times are not compared here, because they were not measured in a way tha
 
 - **PC:** Windows 11 26H2, Ryzen 7 9800X3D, December 2026.
 - **Versions:** the released `commandeasel.exe` 0.4.0, and Command Palette 0.13.13096 as installed by PowerToys 0.102, with its dock turned off.
-- **Steps:** start the app in the background, wait 9 seconds, open it, enter seven searches (`blu`, `bluetooth`, `27500`, `27500 yen`, `note`, `notepad`, `calc`), close it, and wait 20 seconds.
-- **Numbers:** the median of three rounds. The rounds differed by less than 2 MB.
+- **Steps:** start the app in the background, wait 9 seconds, open it, enter seven searches (`blu`, `bluetooth`, `27500`, `27500 yen`, `note`, `notepad`, `calc`), close it, and wait 20 seconds. A script put the searches into the search box.
+- **Numbers:** the median of three rounds. The rounds differed by 2 MB at most.
 - **Counted for Command Palette:** only its main process. Its PowerToys extension runs in a process of its own and used another 29 MB. The rest of PowerToys is left out.
 - **Sizes:** Command Palette's own package. It normally comes with the PowerToys installer, which is about 300 MB and contains many other tools.
 
