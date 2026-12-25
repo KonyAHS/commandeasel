@@ -1,0 +1,15 @@
+name: Suggestion
+description: An idea for something CommandEasel could find or do.
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would you like to do?
+    validations:
+      required: true
+  - type: textarea
+    id: example
+    attributes:
+      label: What would you type, and what should you get?
+      placeholder: Typing "..." shows ...

@@ -1,0 +1,38 @@
+name: Bug report
+description: Something doesn't work the way it should.
+labels: ["bug"]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: If it's about results, include what you typed and what you expected to see.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can I make it happen?
+      placeholder: |
+        1. Press Alt+Space
+        2. Type "..."
+        3. ...
+  - type: input
+    id: version
+    attributes:
+      label: CommandEasel version
+      description: Type "update commandeasel" in the palette to see it.
+      placeholder: "0.3.0"
+    validations:
+      required: true
+  - type: input
+    id: windows
+    attributes:
+      label: Windows version
+      description: Run "winver" to see it.
+      placeholder: Windows 11 25H2
+  - type: textarea
+    id: extra
+    attributes:
+      label: Screenshots or settings
+      description: Check first that they don't show private files or clipboard content.

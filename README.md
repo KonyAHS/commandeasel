@@ -1,95 +1,162 @@
-<img src="assets/icon.svg" width="64" height="64" alt="">
+<div align="center">
+
+<img src="assets/icon.svg" alt="CommandEasel logo" width="112" height="112">
 
 # CommandEasel
 
-A fast, native command palette for Windows. Press **Alt+Space** and type; there are no prefixes to learn.
+**A fast, native command palette for Windows.**<br>
+Press Alt+Space and type what you want. There are no prefixes to learn.
 
-| Type | Get |
-| --- | --- |
-| `displays`, `bluetooth`, `blutooth` | The Windows settings page |
-| `27500 yen`, `3*45 usd to sar, eur`, `2万円` | Currency conversion |
-| `5'11`, `70kg`, `3pm est`, `time in tokyo` | Lengths, units, time zones |
-| `150 + 15%` | Calculator |
-| `5 min pasta`, `timers` | Timers that ring even if CommandEasel is closed |
-| `code`, `report.pdf`, `C:\Windows` | Apps, open windows, files (needs [Everything](https://voidtools.com) running), paths |
-| `clipboard` | Clipboard history with picture previews; also finds text inside pictures. Enter pastes |
-| `ping 8.8.8.8` | Runs a command |
-| `lock`, `restart` | System commands; the drastic ones ask first |
-| `يهسؤخقي` | Discord: typing with the wrong keyboard language still works, for any layout Windows has installed |
+[![GitHub stars](https://img.shields.io/github/stars/KonyAHS/commandeasel?style=flat&logo=github&color=1f5fd0)](https://github.com/KonyAHS/commandeasel/stargazers)
+[![Release](https://img.shields.io/github/v/release/KonyAHS/commandeasel?color=1f5fd0)](https://github.com/KonyAHS/commandeasel/releases/latest)
+[![Build](https://github.com/KonyAHS/commandeasel/actions/workflows/build.yml/badge.svg?branch=master)](https://github.com/KonyAHS/commandeasel/actions/workflows/build.yml)
+[![Platform](https://img.shields.io/badge/platform-Windows_11-d9782d)](#quick-start)
+[![Rust](https://img.shields.io/badge/made_with-Rust-d9782d?logo=rust&logoColor=white)](docs/development.md)
 
-**Enter** does the main thing, **Ctrl+Enter** and **Shift+Enter** the second and third, **Tab** shows them all.
+[Quick start](#quick-start) · [Features](#features) · [What to type](#what-to-type) · [Screenshots](#screenshots) · [Guide](docs/guide.md)
 
-**Up** from the first result jumps to the last one, which opens the same search in Everything.
-Among files, programs (`.exe`) come first.
+<img src="docs/screenshots/demo.webp" alt="Typing into CommandEasel: a currency conversion, a misspelled settings page, a time zone and a timer" width="900">
 
-## Install
+</div>
+
+## Features
+
+- **Apps, windows and settings**: open programs, switch to a window, or jump straight to any of 154 Windows settings pages and classic tools. Typos are fine.
+- **Answers as you type**: currencies, units, heights, time zones and sums, in your own currency and time zone.
+- **Files**: instant results from [Everything](https://www.voidtools.com), with programs listed first.
+- **Clipboard history**: search everything Windows remembers, including the text inside copied pictures.
+- **Timers**: `10 min pasta` rings even if CommandEasel is closed.
+- **Wrong keyboard language**: `يهسؤخقي` still finds Discord, for any layout Windows has installed.
+- **Small and native**: a 180 KB download that keeps about 9 MB of memory reserved between uses. No Electron, no web view.
+
+## Quick start
 
 In PowerShell, on 64-bit Windows 11:
 
-    irm https://raw.githubusercontent.com/KonyAHS/commandeasel/master/scripts/install.ps1 | iex
-
-This installs to `%LOCALAPPDATA%\Programs\CommandEasel`, starts it, and sets it to start with Windows.
-If another program holds Alt+Space (PowerToys, for example), Ctrl+Alt+Space works until that program lets go.
-
-Type `commandeasel` in the palette for its settings, updates, starting with Windows, and quitting.
-Settings are in `%APPDATA%\CommandEasel\config.toml` and apply the next time the palette opens.
-Currency and time zone follow Windows unless you set them there.
-
-Text in copied pictures is read on your PC by the recogniser built into Windows, in every language that has its
-optional OCR feature installed. It starts when you open the clipboard history, and nothing it finds is saved.
-
-New versions install themselves from the GitHub releases. Set `auto_update = false` to turn that off.
-
-## Adding a feature
-
-Every kind of result comes from one `Provider`. Write a file in `src/providers/` and add it to `all()` in
-`src/providers/mod.rs`. Ranking, history, threading and drawing need no changes.
-
-```rust
-pub struct Dice;
-
-impl Provider for Dice {
-    fn id(&self) -> &'static str {
-        "dice"
-    }
-    fn query(&self, q: &Query, out: &mut Vec<Item>) {
-        if q.lower == "dice" {
-            let roll = (now() % 6 + 1).to_string();
-            out.push(
-                Item::new("dice:roll", &roll, "Dice", Icon::Glyph('\u{e7fc}', Tone::Violet))
-                    .score(rank::CERTAIN)
-                    .task(Task::inline("Copy", "copy", '\u{e8c8}', move || {
-                        clipboard::copy(&roll);
-                        Outcome::Hide
-                    })),
-            );
-        }
-    }
-}
+```powershell
+irm https://raw.githubusercontent.com/KonyAHS/commandeasel/master/scripts/install.ps1 | iex
 ```
 
-Optional methods: `speed` (return `Background` if a query can block), `scope` (makes it browsable),
-`on_summon` (refresh data), `status` (footer text), `last_row` (a row below all results) and `resolve` (lets items
-appear on the home list).
+Then press **Alt+Space**.
 
-A new settings page is one line in `src/providers/settings_table.rs`.
+This installs to `%LOCALAPPDATA%\Programs\CommandEasel` without admin rights, starts CommandEasel, and sets it to start with Windows. New versions install themselves.
 
-## Layout
+> [!TIP]
+> If another program already uses Alt+Space, such as PowerToys, press **Ctrl+Alt+Space** instead. CommandEasel takes over Alt+Space as soon as that program lets go of it.
 
-- `src/core`: items, matching, ranking, history, config, engine. No drawing.
-- `src/providers`: everything the palette can find.
-- `src/platform`: thin wrappers around Windows (shell, clipboard, toasts, HTTP, Everything).
-- `src/ui`: window, Direct2D drawing, theme, tray icon.
+<details>
+<summary><b>Keyboard shortcuts</b></summary>
 
-## Checks
+<br>
 
-    cargo test
-    cargo test first_alarm -- --ignored            # shows a real notification
-    cargo run --release -- --bench "bluetooth settings"
+| Keys | Action |
+| --- | --- |
+| `Enter` | Do the main thing, shown on the green button |
+| `Ctrl+Enter`, `Shift+Enter` | Do the second or third thing |
+| `Tab` | Show everything you can do with the result |
+| `↑` on the first result | Jump to the last one, which opens the same search in Everything |
+| `Page Up`, `Page Down` | Move seven results at a time |
+| `Esc` | Clear the text, then close |
 
-To install a build of your own checkout: `powershell -ExecutionPolicy Bypass -File scripts/install.ps1 -Build`
+</details>
 
-## Releasing
+<details>
+<summary><b>Configuration</b></summary>
 
-Set the version in `Cargo.toml`, commit, and push a matching tag such as `v0.2.0`. GitHub Actions tests, builds and
-publishes it, and installed copies pick it up within six hours.
+<br>
+
+Type `commandeasel` in the palette and open **CommandEasel settings**. Changes apply the next time you open the palette.
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| `hotkey` | `alt+space` | Opens the palette |
+| `fallback_hotkey` | `ctrl+alt+space` | Used while another program owns the hotkey |
+| `ignore_in_fullscreen` | `true` | Stay closed while a game runs in exclusive fullscreen |
+| `theme` | `auto` | `day`, `night`, or follow Windows |
+| `auto_update` | `true` | Install new versions by itself |
+| `search_url` | Google | Web search address, with `{}` for the text |
+| `convert.currency` | `auto` | Home currency, such as `EUR` |
+| `convert.time_zone` | `auto` | Home time zone, such as `tokyo` |
+
+The [guide](docs/guide.md#settings) lists the rest.
+
+</details>
+
+<details>
+<summary><b>Build from source</b></summary>
+
+<br>
+
+Requires [Rust](https://rustup.rs) with the MSVC build tools.
+
+```powershell
+git clone https://github.com/KonyAHS/commandeasel
+cd commandeasel
+powershell -ExecutionPolicy Bypass -File scripts/install.ps1 -Build
+```
+
+See [Development](docs/development.md) for the tests and the code layout.
+
+</details>
+
+<details>
+<summary><b>Uninstall</b></summary>
+
+<br>
+
+```powershell
+Stop-Process -Name commandeasel
+Remove-ItemProperty HKCU:\Software\Microsoft\Windows\CurrentVersion\Run CommandEasel -ErrorAction Ignore
+Remove-Item "$([Environment]::GetFolderPath('Programs'))\CommandEasel.lnk"
+Remove-Item -Recurse "$env:LOCALAPPDATA\Programs\CommandEasel", "$env:LOCALAPPDATA\CommandEasel", "$env:APPDATA\CommandEasel"
+```
+
+The last line also deletes your settings and history.
+
+</details>
+
+## What to type
+
+| Type | Get |
+| --- | --- |
+| `code`, `report.pdf`, `C:\Windows` | Apps, open windows, files and paths |
+| `displays`, `bluetooth`, `blutooth` | The Windows settings page |
+| `27500 yen`, `3*45 usd to sar, eur`, `2万円` | Currency conversion |
+| `5'11`, `70kg`, `100f to c` | Heights, units and temperatures |
+| `3pm est`, `time in tokyo` | Time zones |
+| `150 + 15%`, `20% of 150` | Calculator |
+| `5 min pasta`, `timers` | Start a timer, or see the running ones |
+| `clipboard` | Clipboard history. Enter pastes |
+| `ping 8.8.8.8`, `regedit` | Run a command |
+| `github.com` | Open a website |
+| `lock`, `restart`, `empty recycle bin` | System commands. The drastic ones ask first |
+
+## Screenshots
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/currency.png" alt="Converting 27500 yen"><p align="center"><sub>Currency</sub></p></td>
+    <td width="50%"><img src="docs/screenshots/clipboard.png" alt="Finding a copied picture by the text in it"><p align="center"><sub>Text inside copied pictures</sub></p></td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/files.png" alt="File search results"><p align="center"><sub>Files</sub></p></td>
+    <td><img src="docs/screenshots/time-zones.png" alt="3pm Eastern time around the world"><p align="center"><sub>Time zones</sub></p></td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/wrong-keyboard.png" alt="Arabic letters finding a Windows settings page"><p align="center"><sub>Wrong keyboard language</sub></p></td>
+    <td><img src="docs/screenshots/day.png" alt="The day theme"><p align="center"><sub>Day theme</sub></p></td>
+  </tr>
+</table>
+
+## Privacy
+
+Everything happens on your PC, and there is no telemetry. CommandEasel goes online for two things: exchange rates from [open.er-api.com](https://www.exchangerate-api.com/docs/free), and new versions from GitHub. What you type is only sent somewhere when you choose to search the web.
+
+## Learn more
+
+- **[Guide](docs/guide.md)**: every kind of result, the settings file, updates, and what to do when something doesn't work.
+- **[Development](docs/development.md)**: adding your own results, the code layout, tests and releases.
+
+## Contributing
+
+CommandEasel is made for my own use, but [bug reports and suggestions](https://github.com/KonyAHS/commandeasel/issues) are welcome.
