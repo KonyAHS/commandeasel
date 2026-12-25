@@ -1,22 +1,19 @@
-use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
+use super::data::{self, quoted};
+use super::map::Map;
 use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-#[derive(Serialize, Deserialize, Default, Clone)]
+#[derive(Default, Clone)]
 struct Use {
     count: u32,
     last: u64,
 }
 
 /// Remembers what was used, and which query it was picked for.
-#[derive(Serialize, Deserialize, Default)]
+#[derive(Default)]
 pub struct History {
-    #[serde(default)]
-    uses: HashMap<String, Use>,
-    #[serde(default)]
-    picks: HashMap<String, String>,
-    #[serde(skip)]
+    uses: Map<Use>,
+    picks: Map<String>,
     path: PathBuf,
 }
 
@@ -29,32 +26,52 @@ pub fn now() -> u64 {
 
 impl History {
     pub fn load(path: PathBuf) -> Self {
-        let mut h: History =
-            std::fs::read(&path).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+        let mut h: History = std::fs::read(&path).ok().and_then(|b| Self::parse(&b)).unwrap_or_default();
         h.path = path;
         h
     }
 
+    fn parse(json: &[u8]) -> Option<Self> {
+        let v = data::json(json)?;
+        let table = |key: &str| v.get(key).and_then(|t| t.table()).unwrap_or_default();
+        let mut h = Self::default();
+        for (id, u) in table("uses") {
+            let n = |key: &str| u.get(key).and_then(|n| n.number());
+            h.uses.insert(id, Use { count: n("count")? as u32, last: n("last")? as u64 });
+        }
+        for (query, id) in table("picks") {
+            h.picks.insert(query, id.text()?.into());
+        }
+        Some(h)
+    }
+
+    fn json(&self) -> String {
+        let uses: Vec<_> = self
+            .uses
+            .iter()
+            .map(|(id, u)| format!("{}:{{\"count\":{},\"last\":{}}}", quoted(id), u.count, u.last))
+            .collect();
+        let picks: Vec<_> = self.picks.iter().map(|(q, id)| format!("{}:{}", quoted(q), quoted(id))).collect();
+        format!("{{\"uses\":{{{}}},\"picks\":{{{}}}}}", uses.join(","), picks.join(","))
+    }
+
     pub fn record(&mut self, query: &str, id: &str) {
-        let e = self.uses.entry(id.to_string()).or_default();
-        e.count += 1;
-        e.last = now();
+        let count = self.uses.get(id).map_or(0, |u| u.count) + 1;
+        self.uses.insert(id, Use { count, last: now() });
         if !query.is_empty() {
             if self.picks.len() >= MAX_PICKS {
-                self.picks.clear();
+                self.picks = Map::default();
             }
-            self.picks.insert(query.to_string(), id.to_string());
+            self.picks.insert(query, id.to_string());
         }
         if self.uses.len() > MAX_USES {
-            let mut by_age: Vec<_> = self.uses.iter().map(|(k, u)| (u.last, k.clone())).collect();
+            let mut by_age: Vec<_> = self.uses.iter().map(|(k, u)| (u.last, k.to_string())).collect();
             by_age.sort();
             for (_, k) in by_age.into_iter().take(MAX_USES / 4) {
                 self.uses.remove(&k);
             }
         }
-        if let Ok(json) = serde_json::to_vec(self) {
-            let _ = std::fs::write(&self.path, json);
-        }
+        let _ = std::fs::write(&self.path, self.json());
     }
 
     fn weight(u: &Use, now: u64) -> f32 {
@@ -73,6 +90,23 @@ impl History {
         let now = now();
         let mut v: Vec<_> = self.uses.iter().map(|(k, u)| (Self::weight(u, now), k)).collect();
         v.sort_by(|a, b| b.0.total_cmp(&a.0));
-        v.into_iter().take(n).map(|(_, k)| k.clone()).collect()
+        v.into_iter().take(n).map(|(_, k)| k.to_string()).collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn file_format() {
+        // Written by version 0.3.0.
+        let old = br#"{"uses":{"apps:C:\\x \"y\"":{"count":3,"last":1766650000}},"picks":{"\u65e5":"apps:a"}}"#;
+        let h = History::parse(old).unwrap();
+        for h in [History::parse(h.json().as_bytes()).unwrap(), h] {
+            let u = h.uses.get("apps:C:\\x \"y\"").unwrap();
+            assert_eq!((u.count, u.last, h.picks.get("日").unwrap().as_str()), (3, 1_766_650_000, "apps:a"));
+        }
+        assert!(History::parse(b"{}").is_some());
+        assert!(History::parse(b"broken").is_none());
     }
 }

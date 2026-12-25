@@ -2,7 +2,7 @@
 
 use super::{from_wide, wide};
 use std::path::Path;
-use std::sync::{OnceLock, mpsc};
+use std::sync::{Condvar, Mutex};
 use windows::Win32::Foundation::SIZE;
 use windows::Win32::Graphics::Gdi::*;
 use windows::Win32::Storage::EnhancedStorage::PKEY_Link_TargetParsingPath;
@@ -16,21 +16,30 @@ pub const WM_LAUNCHED: u32 = WM_APP + 2;
 
 type Job = Box<dyn FnOnce() + Send>;
 
+static QUEUE: Mutex<Option<Vec<Job>>> = Mutex::new(None);
+static ADDED: Condvar = Condvar::new();
+
 /// Runs a job on the long-lived shell thread. ShellExecute can block for a while,
 /// and some handlers need the calling thread to stay around.
 pub fn run_detached(job: impl FnOnce() + Send + 'static) {
-    static QUEUE: OnceLock<mpsc::Sender<Job>> = OnceLock::new();
-    let q = QUEUE.get_or_init(|| {
-        let (tx, rx) = mpsc::channel::<Job>();
-        super::spawn("shell", move || {
-            for job in rx {
-                let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(job));
-                super::post(WM_LAUNCHED, 0, 0);
+    let mut queue = QUEUE.lock().unwrap();
+    if queue.is_none() {
+        super::spawn("shell", || {
+            loop {
+                let jobs = {
+                    let mut q =
+                        ADDED.wait_while(QUEUE.lock().unwrap(), |q| q.as_ref().is_none_or(Vec::is_empty)).unwrap();
+                    q.replace(Vec::new()).unwrap_or_default()
+                };
+                for job in jobs {
+                    job();
+                    super::post(WM_LAUNCHED, 0, 0);
+                }
             }
         });
-        tx
-    });
-    let _ = q.send(Box::new(job));
+    }
+    queue.get_or_insert_default().push(Box::new(job));
+    ADDED.notify_one();
 }
 
 pub fn execute(verb: Option<&str>, file: &str, args: &str) -> bool {
@@ -130,6 +139,22 @@ pub struct Pixels {
     pub data: Vec<u8>,
 }
 
+/// Describes 32-bit pixels whose first row is the top one.
+pub fn bitmap_info(width: i32, height: i32) -> BITMAPINFO {
+    BITMAPINFO {
+        bmiHeader: BITMAPINFOHEADER {
+            biSize: size_of::<BITMAPINFOHEADER>() as u32,
+            biWidth: width,
+            biHeight: -height,
+            biPlanes: 1,
+            biBitCount: 32,
+            biCompression: BI_RGB.0,
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
 /// The icon Explorer would show for a parsing name.
 pub fn icon(name: &str, size: i32) -> Option<Pixels> {
     unsafe {
@@ -148,18 +173,7 @@ unsafe fn pixels(bitmap: HBITMAP) -> Option<Pixels> {
             return None;
         }
         let (w, h) = (bm.bmWidth, bm.bmHeight.abs());
-        let mut info = BITMAPINFO {
-            bmiHeader: BITMAPINFOHEADER {
-                biSize: size_of::<BITMAPINFOHEADER>() as u32,
-                biWidth: w,
-                biHeight: -h,
-                biPlanes: 1,
-                biBitCount: 32,
-                biCompression: BI_RGB.0,
-                ..Default::default()
-            },
-            ..Default::default()
-        };
+        let mut info = bitmap_info(w, h);
         let mut data = vec![0u8; (w * h * 4) as usize];
         let dc = GetDC(None);
         let lines = GetDIBits(dc, bitmap, 0, h as u32, Some(data.as_mut_ptr() as _), &mut info, DIB_RGB_COLORS);

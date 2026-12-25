@@ -1,4 +1,7 @@
-use super::wide;
+//! HTTPS in a process of its own. The network stack takes over a megabyte and never
+//! gives it back, which is a lot to keep for a few requests a day.
+
+use super::{process, wide};
 use windows::Win32::Networking::WinHttp::*;
 use windows::core::PCWSTR;
 
@@ -14,8 +17,21 @@ fn handle(p: *mut core::ffi::c_void) -> Option<Handle> {
     (!p.is_null()).then_some(Handle(p))
 }
 
+/// First argument of the process that makes the request; host and path follow.
+pub const GET: &str = "--get";
+
 /// Blocking HTTPS GET. `None` on any failure or non-200 answer.
 pub fn get(host: &str, path: &str) -> Option<Vec<u8>> {
+    process::output(&[GET, host, path])
+}
+
+/// The other side of `get`: writes the answer to the standard output.
+pub fn serve(args: &[String]) -> bool {
+    let [host, path] = args else { return false };
+    fetch(host, path).is_some_and(|body| process::answer(&body))
+}
+
+fn fetch(host: &str, path: &str) -> Option<Vec<u8>> {
     let (host, path, agent) = (wide(host), wide(path), wide("CommandEasel"));
     unsafe {
         let session = handle(WinHttpOpen(

@@ -1,10 +1,9 @@
-use serde::Deserialize;
+use super::data::{self, Value};
 use std::path::PathBuf;
 use std::sync::{Arc, OnceLock, RwLock};
 use std::time::SystemTime;
 
-#[derive(Deserialize, Clone, Debug)]
-#[serde(default, deny_unknown_fields)]
+#[derive(Clone, Debug)]
 pub struct Config {
     pub hotkey: String,
     pub fallback_hotkey: String,
@@ -18,16 +17,14 @@ pub struct Config {
     pub files: Files,
 }
 
-#[derive(Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
-#[serde(rename_all = "lowercase")]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ThemeChoice {
     Auto,
     Day,
     Night,
 }
 
-#[derive(Deserialize, Clone, Debug)]
-#[serde(default, deny_unknown_fields)]
+#[derive(Clone, Debug)]
 pub struct Convert {
     /// Everything converts to this unless told otherwise. "auto" follows the Windows region.
     pub currency: String,
@@ -38,8 +35,7 @@ pub struct Convert {
     pub world_clock: Vec<String>,
 }
 
-#[derive(Deserialize, Clone, Debug)]
-#[serde(default, deny_unknown_fields)]
+#[derive(Clone, Debug)]
 pub struct Files {
     pub enabled: bool,
     /// Path fragments that never show up in results.
@@ -97,6 +93,104 @@ impl Default for Files {
     }
 }
 
+/// A setting that can be read from the file.
+trait Setting {
+    /// What is wrong with the value, if anything.
+    fn set(&mut self, v: &Value) -> Result<(), String>;
+}
+
+impl Setting for bool {
+    fn set(&mut self, v: &Value) -> Result<(), String> {
+        let Value::Bool(b) = v else {
+            return Err("must be true or false".into());
+        };
+        *self = *b;
+        Ok(())
+    }
+}
+
+impl Setting for String {
+    fn set(&mut self, v: &Value) -> Result<(), String> {
+        *self = v.text().ok_or("must be a text in quotes")?.into();
+        Ok(())
+    }
+}
+
+impl Setting for Vec<String> {
+    fn set(&mut self, v: &Value) -> Result<(), String> {
+        let texts = v.list().and_then(|l| l.iter().map(|t| t.text().map(String::from)).collect());
+        *self = texts.ok_or("must be a list of texts, like [\"a\", \"b\"]")?;
+        Ok(())
+    }
+}
+
+impl Setting for ThemeChoice {
+    fn set(&mut self, v: &Value) -> Result<(), String> {
+        *self = match v.text() {
+            Some("auto") => Self::Auto,
+            Some("day") => Self::Day,
+            Some("night") => Self::Night,
+            _ => return Err("must be \"auto\", \"day\" or \"night\"".into()),
+        };
+        Ok(())
+    }
+}
+
+/// Reads a table into the fields of a struct. Anything else in it is an error.
+fn fill(table: &Value, fields: &mut [(&str, &mut dyn Setting)]) -> Result<(), String> {
+    for (key, v) in table.table().ok_or("must be a group of settings")? {
+        match fields.iter_mut().find(|f| f.0 == key) {
+            Some((_, field)) => field.set(v).map_err(|e| format!("{key} {e}"))?,
+            None => {
+                let known: Vec<_> = fields.iter().map(|f| f.0).collect();
+                return Err(format!("there is no setting \"{key}\", only {}", known.join(", ")));
+            }
+        }
+    }
+    Ok(())
+}
+
+impl Setting for Convert {
+    fn set(&mut self, v: &Value) -> Result<(), String> {
+        fill(
+            v,
+            &mut [
+                ("currency", &mut self.currency),
+                ("other_currencies", &mut self.other_currencies),
+                ("time_zone", &mut self.time_zone),
+                ("world_clock", &mut self.world_clock),
+            ],
+        )
+    }
+}
+
+impl Setting for Files {
+    fn set(&mut self, v: &Value) -> Result<(), String> {
+        fill(v, &mut [("enabled", &mut self.enabled), ("exclude", &mut self.exclude)])
+    }
+}
+
+impl Config {
+    fn parse(text: &str) -> Result<Self, String> {
+        let mut c = Self::default();
+        fill(
+            &data::toml(text)?,
+            &mut [
+                ("hotkey", &mut c.hotkey),
+                ("fallback_hotkey", &mut c.fallback_hotkey),
+                ("ignore_in_fullscreen", &mut c.ignore_in_fullscreen),
+                ("theme", &mut c.theme),
+                ("animations", &mut c.animations),
+                ("auto_update", &mut c.auto_update),
+                ("search_url", &mut c.search_url),
+                ("convert", &mut c.convert),
+                ("files", &mut c.files),
+            ],
+        )?;
+        Ok(c)
+    }
+}
+
 const TEMPLATE: &str = include_str!("../../assets/default-config.toml");
 
 struct Store {
@@ -148,9 +242,7 @@ pub fn reload() -> bool {
         return false;
     }
     s.stamp = stamp;
-    match std::fs::read_to_string(&path).map_err(|e| e.to_string()).and_then(|t| {
-        toml::from_str::<Config>(&t).map_err(|e| e.message().to_string())
-    }) {
+    match std::fs::read_to_string(&path).map_err(|e| e.to_string()).and_then(|t| Config::parse(&t)) {
         Ok(c) => {
             s.config = Arc::new(c);
             s.error = None;
@@ -165,9 +257,29 @@ pub fn reload() -> bool {
 
 #[cfg(test)]
 mod tests {
+    use super::*;
     #[test]
     fn template_matches_defaults() {
-        let from_file: super::Config = toml::from_str(super::TEMPLATE).unwrap();
-        assert_eq!(format!("{from_file:?}"), format!("{:?}", super::Config::default()));
+        let from_file = Config::parse(TEMPLATE).unwrap();
+        assert_eq!(format!("{from_file:?}"), format!("{:?}", Config::default()));
+    }
+    #[test]
+    fn some_settings() {
+        let c = Config::parse("theme = 'night'\nconvert.currency = 'SAR'\n[files]\nexclude = []").unwrap();
+        assert_eq!((c.theme, c.convert.currency.as_str(), c.files.exclude.len()), (ThemeChoice::Night, "SAR", 0));
+        assert_eq!((c.hotkey.as_str(), c.files.enabled), ("alt+space", true));
+    }
+    #[test]
+    fn mistakes() {
+        for (text, says) in [
+            ("hotky = 'x'", "no setting \"hotky\""),
+            ("[files]\nenabled = 'yes'", "files enabled must be true or false"),
+            ("theme = 'dark'", "theme must be"),
+            ("files = true", "files must be a group"),
+            ("convert.other_currencies = ['USD', 1]", "must be a list"),
+        ] {
+            let e = Config::parse(text).unwrap_err();
+            assert!(e.contains(says), "{e}");
+        }
     }
 }

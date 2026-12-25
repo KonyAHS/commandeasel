@@ -1,0 +1,65 @@
+est|Eastern|Eastern (US)
+edt|Eastern|Eastern (US)
+et|Eastern|Eastern (US)
+eastern|Eastern|Eastern (US)
+cst|Central|Central (US)
+cdt|Central|Central (US)
+ct|Central|Central (US)
+central|Central|Central (US)
+mst|Mountain|Mountain (US)
+mdt|Mountain|Mountain (US)
+mt|Mountain|Mountain (US)
+mountain|Mountain|Mountain (US)
+pst|Pacific|Pacific (US)
+pdt|Pacific|Pacific (US)
+pt|Pacific|Pacific (US)
+pacific|Pacific|Pacific (US)
+akst|Alaskan|Alaska
+akdt|Alaskan|Alaska
+hst|Hawaiian|Hawaii
+ast|Arab|Riyadh (AST)
+arabia|Arab|Riyadh
+adt|Atlantic|Atlantic (Canada)
+atlantic|Atlantic|Atlantic (Canada)
+nst|Newfoundland|Newfoundland
+bst|GMT|London (GMT/BST)
+uk|GMT|United Kingdom
+wet|GMT|Western Europe
+west|GMT|Western Europe
+cet|W. Europe|Central Europe
+cest|W. Europe|Central Europe
+eet|GTB|Eastern Europe
+eest|GTB|Eastern Europe
+msk|Russian|Moscow
+ist|India|India
+india|India|India
+pkt|Pakistan|Pakistan
+ict|SE Asia|Indochina
+wib|SE Asia|Jakarta
+sgt|Singapore|Singapore
+hkt|China|Hong Kong
+pht|Singapore|Philippines
+jst|Tokyo|Japan
+japan|Tokyo|Japan
+kst|Korea|Korea
+korea|Korea|Korea
+china|China|China
+beijing|China|Beijing
+awst|W. Australia|Perth
+acst|Cen. Australia|Adelaide
+acdt|Cen. Australia|Adelaide
+aest|AUS Eastern|Sydney
+aedt|AUS Eastern|Sydney
+nzst|New Zealand|New Zealand
+nzdt|New Zealand|New Zealand
+nz|New Zealand|New Zealand
+sast|South Africa|South Africa
+cat|South Africa|Central Africa
+eat|E. Africa|East Africa
+wat|W. Central Africa|West Africa
+brt|E. South America|Brasília
+art|Argentina|Argentina
+sf|Pacific|San Francisco
+nyc|Eastern|New York
+la|Pacific|Los Angeles
+dc|Eastern|Washington DC

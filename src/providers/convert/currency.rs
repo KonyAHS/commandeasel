@@ -3,9 +3,9 @@
 use super::number::{decimals, leading, short, two};
 use super::{Answer, Kind, Reply, splits, targets};
 use crate::core::config::{Convert, data_dir};
+use crate::core::data;
+use crate::core::map::Map;
 use crate::platform::{self, http, time};
-use serde::Deserialize;
-use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, OnceLock, RwLock};
 use std::time::{Duration, SystemTime};
@@ -61,13 +61,11 @@ const NAMES: &[(&str, &str)] = &[
     ("NPR", "nepalese rupee"),
 ];
 
-#[derive(Deserialize)]
 struct Rates {
-    result: String,
-    #[serde(default)]
-    time_last_update_unix: i64,
+    /// Seconds since 1970.
+    published: i64,
     /// Units per US dollar.
-    rates: HashMap<String, f64>,
+    rates: Map<f64>,
 }
 
 struct Cache {
@@ -86,7 +84,16 @@ fn cache() -> &'static RwLock<Cache> {
 }
 
 fn parse(b: &[u8]) -> Option<Arc<Rates>> {
-    serde_json::from_slice::<Rates>(b).ok().filter(|r| r.result == "success").map(Arc::new)
+    let v = data::json(b)?;
+    if v.get("result")?.text()? != "success" {
+        return None;
+    }
+    let published = v.get("time_last_update_unix").and_then(|t| t.number()).unwrap_or(0.0) as i64;
+    let mut rates = Map::default();
+    for (code, r) in v.get("rates")?.table()? {
+        rates.insert(code, r.number()?);
+    }
+    Some(Arc::new(Rates { published, rates }))
 }
 
 /// Fetches in the background when the cache is older than six hours.
@@ -119,7 +126,7 @@ fn code(text: &str, rates: &Rates) -> Option<String> {
     if let Some((c, _)) = NAMES.iter().find(|(_, names)| names.split('|').any(|n| n == t)) {
         return Some(c.to_string());
     }
-    let known = |t: &str| t.len() == 3 && rates.rates.contains_key(&t.to_uppercase());
+    let known = |t: &str| t.len() == 3 && rates.rates.get(&t.to_uppercase()).is_some();
     let singular = t.trim_end_matches('s');
     [t.as_str(), singular].into_iter().find(|t| known(t)).map(str::to_uppercase)
 }
@@ -202,13 +209,15 @@ fn convert_with(q: &str, cfg: &Convert, rates: &Rates) -> Option<Reply> {
             None => {
                 // "27500 yen sar": the target without a connector.
                 let (l, r) = q.rsplit_once(' ')?;
-                let (v, from, true) = amount(l, rates)? else { return None };
+                let (v, from, true) = amount(l, rates)? else {
+                    return None;
+                };
                 (v, from, vec![code(r, rates)?], true)
             }
         },
     };
     let base = *rates.rates.get(&from).filter(|r| **r > 0.0)?;
-    let published = time::short_date(time::Zone::local().from_utc(rates.time_last_update_unix / 60));
+    let published = time::short_date(time::Zone::local().from_utc(rates.published / 60));
     let input = format!("{} {from}", money(v));
     let answers = to
         .iter()
@@ -228,12 +237,11 @@ mod tests {
 
     fn first(q: &str) -> String {
         let r = [("USD", 1.0), ("SAR", 3.75), ("EUR", 0.8), ("GBP", 0.75), ("JPY", 150.0), ("AUD", 1.5), ("TRY", 40.0)];
-        let rates = Rates {
-            result: "success".into(),
-            time_last_update_unix: 0,
-            rates: r.iter().map(|(k, v)| (k.to_string(), *v)).collect(),
-        };
-        convert_with(q, &Convert { currency: "sar".into(), ..Default::default() }, &rates).map(|r| r.answers[0].out.clone()).unwrap_or_default()
+        let mut rates = Rates { published: 0, rates: Map::default() };
+        r.iter().for_each(|(k, v)| rates.rates.insert(k, *v));
+        convert_with(q, &Convert { currency: "sar".into(), ..Default::default() }, &rates)
+            .map(|r| r.answers[0].out.clone())
+            .unwrap_or_default()
     }
 
     #[test]
@@ -247,6 +255,15 @@ mod tests {
         assert_eq!(first("3*50 usd to eur"), "120.00 EUR");
         assert_eq!(first("usd to sar"), "3.75 SAR");
         assert_eq!(first("100 riyals to dollars"), "26.67 USD");
+    }
+    #[test]
+    fn answer_of_the_server() {
+        let r = parse(
+            br#"{"result":"success","provider":"x","time_last_update_unix":1766620951,"rates":{"USD":1,"SAR":3.75}}"#,
+        )
+        .unwrap();
+        assert_eq!((r.published, r.rates.get("SAR"), r.rates.get("USD")), (1_766_620_951, Some(&3.75), Some(&1.0)));
+        assert!(parse(br#"{"result":"error","rates":{}}"#).is_none());
     }
     #[test]
     fn words_are_not_money() {

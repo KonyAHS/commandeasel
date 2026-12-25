@@ -1,0 +1,205 @@
+# System
+ms-settings:display	Display	e7f4	monitor|screen|resolution|scale|brightness|multiple displays|orientation|dpi|extend|duplicate
+
+# System › Display
+ms-settings:display-advanced	Advanced display	e7f4	refresh rate|hz|hertz|bit depth|color format|monitor info
+ms-settings:display-hdr	HDR	e7f4	high dynamic range|auto hdr|calibration
+ms-settings:nightlight	Night light	f08c	blue light|warm colors|eye strain
+ms-settings:display-advancedgraphics	Graphics	e964	gpu preference|graphics card|variable refresh rate|vrr|hardware accelerated scheduling|windowed games
+
+# System
+ms-settings:sound	Sound	e767	volume|audio|speakers|headphones|output device|input device|mute
+
+# System › Sound
+ms-settings:apps-volume	Volume mixer	e767	app volume|per app sound|audio device per app
+ms-settings:sound-devices	All sound devices	e767	audio devices|manage sound devices
+
+# System
+ms-settings:notifications	Notifications	ea8f	do not disturb|alerts|banners|toast|focus assist
+ms-settings:quiethours	Focus	e708	focus session|quiet hours
+ms-settings:powersleep	Power & battery	e945	power|sleep timeout|screen timeout|energy|power mode|high performance
+
+# System › Power
+ms-settings:batterysaver	Battery saver	ebc0	battery|energy saver
+ms-settings:energyrecommendations	Energy recommendations	ec0a	carbon|save energy
+
+# System
+ms-settings:storagesense	Storage	eda2	disk space|free up space|drive|hard drive|storage usage
+
+# System › Storage
+ms-settings:storagerecommendations	Cleanup recommendations	ea99	clean disk|temporary files|large files
+ms-settings:disksandvolumes	Disks & volumes	eda2	partitions|format drive|drive letter
+ms-settings:savelocations	Where new content is saved	e74e	default save location
+
+# System
+ms-settings:crossdevice	Nearby sharing	f3e2	share across devices|nearby share
+ms-settings:multitasking	Multitasking	e7c4	snap windows|virtual desktops|alt tab settings|title bar shake
+ms-settings:activation	Activation	e73e	product key|license|windows edition
+ms-settings:troubleshoot	Troubleshoot	e90f	troubleshooter|fix problems|repair
+ms-settings:recovery	Recovery	e7ad	reset this pc|factory reset|advanced startup|go back
+ms-settings:project	Projecting to this PC	ebc6	miracast|cast|wireless display
+ms-settings:remotedesktop	Remote Desktop	e8af	rdp|remote access
+ms-settings:clipboard	Clipboard settings	f0e3	clipboard history|sync clipboard
+ms-settings:optionalfeatures	Optional features	e71d	openssh|add a feature|windows features
+ms-settings:about	About this PC	e946	system info|specs|pc name|computer name|rename pc|ram|processor|windows version|device specifications
+ms-settings:developers	For developers	ec7a	developer mode|sideload|sudo|end task
+
+# Bluetooth & devices
+ms-settings:bluetooth	Bluetooth & devices	e702	bluetooth|pair|add device|headset|wireless devices|airpods
+ms-settings:connecteddevices	Devices	e772	connected devices|swift pair
+ms-settings:printers	Printers & scanners	e749	printer|scanner|print|add printer
+ms-settings:mobile-devices	Mobile devices	e8ea	phone|phone link|android|iphone
+ms-settings:camera	Cameras	e722	webcam|camera settings
+ms-settings:mousetouchpad	Mouse	e962	pointer speed|cursor speed|scroll|primary button|mouse acceleration
+ms-settings:devices-touchpad	Touchpad	efa5	gestures|trackpad
+ms-settings:pen	Pen & Windows Ink	ee56	stylus|handwriting
+ms-settings:autoplay	AutoPlay	ec57	removable drive|memory card
+ms-settings:usb	USB	e88e	usb notifications|usb battery saver
+
+# Network & internet
+ms-settings:network-status	Network & internet	e774	internet|network|connection status|ip address|data usage
+ms-settings:network-wifi	Wi-Fi	e701	wifi|wireless|wlan|known networks|wifi password
+ms-settings:network-ethernet	Ethernet	e839	lan|wired|dns|metered|ip settings
+ms-settings:network-vpn	VPN	e705	virtual private network
+ms-settings:network-mobilehotspot	Mobile hotspot	e88a	hotspot|tethering|share internet
+ms-settings:network-airplanemode	Airplane mode	e709	flight mode|radios
+ms-settings:network-proxy	Proxy	e774	proxy server|pac script
+ms-settings:network-dialup	Dial-up	e83c	modem|pppoe
+ms-settings:network-advancedsettings	Advanced network settings	e774	network adapters|network reset|adapter options
+ms-settings:datausage	Data usage	e9d9	bandwidth|data limit
+
+# Personalization
+ms-settings:personalization	Personalization	e771	customize|appearance|look
+ms-settings:personalization-background	Background	e8b9	wallpaper|desktop background|slideshow|spotlight
+ms-settings:colors	Colors	e790	dark mode|light mode|accent color|transparency|theme color
+ms-settings:themes	Themes	e771	theme|desktop icons|sounds scheme|mouse cursor theme
+ms-settings:lockscreen	Lock screen	e72e	lock screen picture|screen saver|login screen
+ms-settings:personalization-start	Start	e782	start menu|recommended|pinned apps
+ms-settings:taskbar	Taskbar	e90e	system tray|taskbar alignment|taskbar icons|hide taskbar|widgets
+ms-settings:fonts	Fonts	e8d2	font|typeface|install font
+ms-settings:personalization-lighting	Dynamic Lighting	e781	rgb|led|keyboard lighting
+ms-settings:personalization-textinput	Text input	e765	touch keyboard theme|emoji panel theme
+ms-settings:deviceusage	Device usage	e770	gaming|creativity|setup
+
+# Apps
+ms-settings:installed-apps	Installed apps	e71d	uninstall|remove program|add or remove programs|programs and features|apps and features|app list
+ms-settings:defaultapps	Default apps	e7ac	default browser|file associations|open with|default program
+ms-settings:startupapps	Startup apps	e7b5	startup|autostart|boot programs|run at startup
+ms-settings:advanced-apps	Advanced app settings	e713	app execution aliases|archive apps
+ms-settings:appsforwebsites	Apps for websites	e774	links open in app
+ms-settings:videoplayback	Video playback	e714	hdr video|video quality
+ms-settings:maps	Offline maps	e707	maps
+
+# Accounts
+ms-settings:yourinfo	Your info	e77b	account picture|microsoft account|profile picture|local account
+ms-settings:signinoptions	Sign-in options	e192	password|pin|windows hello|fingerprint|face recognition|security key
+ms-settings:savedpasskeys	Passkeys	e192	passkey|webauthn
+ms-settings:emailandaccounts	Email & accounts	e715	mail accounts|add account
+ms-settings:otherusers	Other users	e716	add user|family|new user
+ms-settings:family-group	Family	ebda	parental controls|child account
+ms-settings:backup	Windows Backup	e898	backup|sync settings|onedrive backup
+ms-settings:workplace	Access work or school	e821	domain|azure ad|entra|mdm|work account
+
+# Time & language
+ms-settings:dateandtime	Date & time	e823	time zone|timezone|clock settings|sync time|set time
+ms-settings:regionlanguage	Language & region	f2b7	language|add language|keyboard layout|display language|input method|ime|region|country
+
+# Time & language › Language
+ms-settings:regionlanguage-jpnime	Japanese IME	e765	microsoft ime|japanese keyboard|kana|romaji
+
+# Time & language › Region
+ms-settings:regionformatting	Regional format	e787	date format|number format|first day of week|24 hour
+
+# Time & language
+ms-settings:typing	Typing	e765	autocorrect|spell check|text suggestions|spelling
+
+# Time & language › Typing
+ms-settings:keyboard-advanced	Advanced keyboard settings	e765	input switching|default input method|language bar
+
+# Time & language
+ms-settings:speech	Speech	e720	speech language|voices|text to speech|tts
+
+# Gaming
+ms-settings:gaming-gamebar	Game Bar	e7fc	xbox game bar|controller
+ms-settings:gaming-gamedvr	Captures	e714	record|screen recording|game dvr|clips folder
+ms-settings:gaming-gamemode	Game Mode	e7fc	gaming performance|optimize game
+
+# Accessibility
+ms-settings:easeofaccess	Accessibility	e776	ease of access
+ms-settings:easeofaccess-display	Text size	e8d2	bigger text|font size|larger text
+ms-settings:easeofaccess-visualeffects	Visual effects	e790	animations|animation effects|always show scrollbars
+ms-settings:easeofaccess-mousepointer	Mouse pointer & touch	e8b0	cursor size|cursor color|pointer size
+ms-settings:easeofaccess-cursor	Text cursor	e8d2	cursor indicator|caret|cursor thickness
+ms-settings:easeofaccess-magnifier	Magnifier	e8a3	zoom screen
+ms-settings:easeofaccess-colorfilter	Color filters	e790	color blind|grayscale|inverted
+ms-settings:easeofaccess-highcontrast	Contrast themes	e793	high contrast
+ms-settings:easeofaccess-narrator	Narrator	ed4d	screen reader
+ms-settings:easeofaccess-audio	Audio accessibility	e767	mono audio|flash screen
+ms-settings:easeofaccess-closedcaptioning	Captions	ed1e	subtitles|live captions|closed captions
+ms-settings:easeofaccess-speechrecognition	Voice access	e720	voice control|voice typing|dictation
+ms-settings:easeofaccess-keyboard	Keyboard accessibility	e765	keyboard|sticky keys|filter keys|toggle keys|on-screen keyboard|print screen key
+ms-settings:easeofaccess-mouse	Mouse keys	e962	control mouse with keyboard
+
+# Privacy & security
+ms-settings:privacy	Privacy & security	e72e	privacy|security
+ms-settings:windowsdefender	Windows Security	ea18	antivirus|defender|virus|firewall|malware
+ms-settings:findmydevice	Find my device	e707	lost pc|locate
+ms-settings:deviceencryption	Device encryption	e72e	bitlocker|encrypt
+ms-settings:privacy-general	Recommendations & offers	e946	advertising id|ads|tracking
+ms-settings:privacy-feedback	Diagnostics & feedback	e9d9	telemetry|diagnostic data
+ms-settings:privacy-activityhistory	Activity history	e81c	timeline
+ms-settings:search	Search settings	e721	windows search|indexing|search history|safe search
+ms-settings:privacy-location	Location access	e81d	location services|gps
+ms-settings:privacy-webcam	Camera access	e722	camera permission|webcam permission
+ms-settings:privacy-microphone	Microphone access	e720	microphone permission|mic
+ms-settings:privacy-voiceactivation	Voice activation	e720	wake word
+ms-settings:privacy-notifications	Notification access	ea8f	apps read notifications
+ms-settings:privacy-appdiagnostics	App diagnostics	e9d9	app permissions
+ms-settings:privacy-documents	Documents access	e8a5	document library permission
+ms-settings:privacy-pictures	Pictures access	e8b9	photos permission
+ms-settings:privacy-broadfilesystemaccess	File system access	e8b7	app file permissions
+ms-settings:privacy-graphicscaptureprogrammatic	Screenshot access	e7c5	screen capture permission|screenshots
+
+# Windows Update
+ms-settings:windowsupdate	Windows Update	e895	update|check for updates|patch|upgrade
+ms-settings:windowsupdate-history	Update history	e81c	installed updates
+ms-settings:windowsupdate-uninstallupdates	Uninstall updates	e74d	remove update|roll back update
+ms-settings:windowsupdate-optionalupdates	Optional updates	e895	driver updates
+ms-settings:windowsupdate-options	Advanced update options	e713	active hours|pause updates|delivery
+ms-settings:delivery-optimization	Delivery Optimization	e896	update bandwidth|peer to peer updates
+ms-settings:windowsinsider	Windows Insider Program	f1ad	beta|dev channel|preview builds
+
+# Administration
+devmgmt.msc	Device Manager	e772	drivers|hardware|devices
+diskmgmt.msc	Disk Management	eda2	partition|format disk|create volume
+services.msc	Services	e912	windows services|start service|stop service
+taskschd.msc	Task Scheduler	e787	scheduled tasks|cron
+eventvwr.msc	Event Viewer	e9d9	event log|logs|crash log
+compmgmt.msc	Computer Management	e7f8	administration|admin tools
+perfmon.msc	Performance Monitor	e9d9	perfmon|performance counters
+resmon.exe	Resource Monitor	e9d9	resmon|disk activity|network activity
+gpedit.msc	Group Policy Editor	e8f1	gpedit|policies
+wf.msc	Firewall rules	ea18	advanced firewall|windows defender firewall|open port|block port
+regedit.exe	Registry Editor	e74c	regedit|registry
+msinfo32.exe	System Information	e946	msinfo|bios version|motherboard
+msconfig.exe	System Configuration	e713	msconfig|safe mode|boot options
+cleanmgr.exe	Disk Cleanup	ea99	clean up|temp files
+dfrgui.exe	Optimize drives	eda2	defrag|trim ssd
+dxdiag.exe	DirectX diagnostics	e964	dxdiag|directx
+
+# Control Panel
+control.exe	Control Panel	e713	classic control panel
+control.exe mmsys.cpl	Sound control panel	e767	playback devices|recording devices|classic sound|mmsys
+control.exe ncpa.cpl	Network connections	e839	network adapters|adapter settings|ncpa|change ip
+control.exe powercfg.cpl	Power plans	e945	power options|high performance|ultimate performance|lid
+control.exe main.cpl	Mouse properties	e962	enhance pointer precision|double-click speed|pointer scheme|cursors
+control.exe appwiz.cpl	Programs and Features	e71d	classic uninstall|appwiz
+control.exe sysdm.cpl	System properties	e7f8	advanced system settings|virtual memory|pagefile|system protection|restore point
+control.exe timedate.cpl	Date and Time (classic)	e823	internet time server|additional clocks
+control.exe joy.cpl	Game controllers	e7fc	gamepad|joystick|calibrate controller
+control.exe inetcpl.cpl	Internet Options	e774	tls|trusted sites
+rundll32.exe sysdm.cpl,EditEnvironmentVariables	Environment variables	e943	path variable|env|environment
+rundll32.exe shell32.dll,Control_RunDLL desk.cpl,,1	Screen saver	e7f4	screensaver
+control.exe /name Microsoft.CredentialManager	Credential Manager	e192	saved passwords|windows credentials
+control.exe /name Microsoft.BitLockerDriveEncryption	BitLocker	e72e	drive encryption|recovery key
+optionalfeatures.exe	Turn Windows features on or off	e71d	hyper-v|wsl|windows sandbox|.net framework|features

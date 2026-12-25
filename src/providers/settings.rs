@@ -4,13 +4,39 @@ use crate::core::provider::{Provider, Query, Scope};
 use crate::platform::{clipboard, shell};
 use std::sync::OnceLock;
 
-/// (target, title, area, glyph, keywords). Targets are `ms-settings:` pages or
-/// classic tools started by command line. A test checks the pages against Windows.
-#[path = "settings_table.rs"]
-mod table;
-use table::PAGES;
+/// Under headings with the area, lines of target, title, glyph and keywords, with tabs
+/// between them. Targets are `ms-settings:` pages or classic tools started by command
+/// line. A test checks the pages against Windows.
+const TABLE: &str = include_str!("settings.txt");
 
-type Page = (&'static str, &'static str, &'static str, char, &'static str);
+struct Page {
+    target: &'static str,
+    title: &'static str,
+    area: &'static str,
+    glyph: char,
+    keywords: &'static str,
+}
+
+fn pages() -> &'static [Page] {
+    static PAGES: OnceLock<Vec<Page>> = OnceLock::new();
+    PAGES.get_or_init(|| {
+        let mut area = "";
+        let mut out = Vec::new();
+        for line in TABLE.lines() {
+            if let Some(a) = line.strip_prefix("# ") {
+                area = a;
+                continue;
+            }
+            let mut parts = line.split('\t');
+            let mut next = || parts.next().unwrap_or_default();
+            let (target, title, glyph, keywords) = (next(), next(), next(), next());
+            if let Some(glyph) = u32::from_str_radix(glyph, 16).ok().and_then(char::from_u32) {
+                out.push(Page { target, title, area, glyph, keywords });
+            }
+        }
+        out
+    })
+}
 
 /// Windows Settings pages and the classic control panels behind them.
 #[derive(Default)]
@@ -32,7 +58,7 @@ fn launch(target: &str) {
 }
 
 fn item(p: &'static Page) -> Item {
-    let (target, title, area, glyph, _) = *p;
+    let &Page { target, title, area, glyph, .. } = p;
     let page = is_page(target);
     let tone = if page { Tone::Blue } else { Tone::Slate };
     Item::new(format!("settings:{target}"), title, if page { "Setting" } else { "Tool" }, Icon::Glyph(glyph, tone))
@@ -62,29 +88,29 @@ impl Provider for Settings {
     fn query(&self, q: &Query, out: &mut Vec<Item>) {
         if q.is_empty() {
             if q.scoped {
-                out.extend(PAGES.iter().map(item));
+                out.extend(pages().iter().map(item));
             }
             return;
         }
-        let keys = self
-            .keys
-            .get_or_init(|| PAGES.iter().map(|p| (Hay::new(p.1), p.4.split('|').map(Hay::new).collect())).collect());
+        let keys = self.keys.get_or_init(|| {
+            pages().iter().map(|p| (Hay::new(p.title), p.keywords.split('|').map(Hay::new).collect())).collect()
+        });
         // "bluetooth settings" and "settings display" mean the same as the bare word.
         let words: Vec<&str> =
             q.lower.split_whitespace().filter(|w| !["settings", "setting"].contains(w)).collect();
         let bare = if words.is_empty() { q.lower.clone() } else { words.join(" ") };
         let needle = Needle::new(&bare);
         let named = bare != q.lower;
-        out.extend(PAGES.iter().zip(keys).filter_map(|(p, (title, keywords))| {
+        out.extend(pages().iter().zip(keys).filter_map(|(p, (title, keywords))| {
             let s = needle.score_keyed(title, keywords)?;
-            let tool = if is_page(p.0) { 0 } else { 25 };
+            let tool = if is_page(p.target) { 0 } else { 25 };
             Some(item(p).score(s + rank::SETTING - tool + if named { 150 } else { 0 }))
         }));
     }
 
     fn resolve(&self, id: &str) -> Option<Item> {
         let target = id.strip_prefix("settings:")?;
-        PAGES.iter().find(|p| p.0 == target).map(item)
+        pages().iter().find(|p| p.target == target).map(item)
     }
 }
 
@@ -94,22 +120,30 @@ mod tests {
     use std::collections::HashSet;
 
     #[test]
+    fn every_line_counts() {
+        let lines = TABLE.lines().filter(|l| !l.is_empty() && !l.starts_with("# ")).count();
+        assert_eq!(pages().len(), lines);
+        assert!(pages().iter().all(|p| ![p.target, p.title, p.area, p.keywords].contains(&"")));
+    }
+    #[test]
     fn targets_are_unique() {
-        let t: HashSet<_> = PAGES.iter().map(|p| p.0).collect();
-        assert_eq!(t.len(), PAGES.len());
+        let t: HashSet<_> = pages().iter().map(|p| p.target).collect();
+        assert_eq!(t.len(), pages().len());
     }
 
     /// Settings silently falls back to its start page for unknown links, so
     /// compare with the ones compiled into this Windows build.
     #[test]
     fn pages_exist_in_this_windows() {
-        let Ok(dll) = std::fs::read(r"C:\Windows\ImmersiveControlPanel\SystemSettings.dll") else { return };
+        let Ok(dll) = std::fs::read(r"C:\Windows\ImmersiveControlPanel\SystemSettings.dll") else {
+            return;
+        };
         let scheme: Vec<u8> = "ms-settings:".encode_utf16().flat_map(u16::to_le_bytes).collect();
         let known: HashSet<String> = (0..dll.len() - 256)
             .filter(|i| dll[*i] == b'm' && dll[*i..].starts_with(&scheme))
             .map(|i| dll[i..].chunks_exact(2).take_while(|c| c[0] != 0).map(|c| c[0] as char).collect())
             .collect();
-        let missing: Vec<_> = PAGES.iter().map(|p| p.0).filter(|p| is_page(p) && !known.contains(*p)).collect();
+        let missing: Vec<_> = pages().iter().map(|p| p.target).filter(|p| is_page(p) && !known.contains(*p)).collect();
         assert!(missing.is_empty(), "{missing:?}");
     }
 

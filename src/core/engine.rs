@@ -1,9 +1,9 @@
 use super::history::{self, History};
 use super::item::{Item, Outcome, Task, rank};
+use super::map::Seen;
 use super::matcher::{Hay, Needle};
 use super::provider::{Provider, Query, Scope, Speed};
-use crate::platform::layout;
-use std::panic::{AssertUnwindSafe, catch_unwind};
+use crate::platform::{self, layout};
 use std::sync::{Arc, Condvar, Mutex};
 
 const MAX_RESULTS: usize = 60;
@@ -24,8 +24,15 @@ pub type Deliver = Arc<dyn Fn(Batch) + Send + Sync>;
 /// Holds only the newest request, so a slow provider never works through a backlog.
 #[derive(Default)]
 struct Mailbox {
-    request: Mutex<Option<(u64, Vec<Query>)>>,
+    state: Mutex<Pending>,
     signal: Condvar,
+}
+
+#[derive(Default)]
+struct Pending {
+    request: Option<(u64, Vec<Query>)>,
+    /// A thread is serving this. It ends when nothing was asked for a while.
+    served: bool,
 }
 
 struct Slot {
@@ -47,21 +54,14 @@ pub struct Engine {
     scopes: Vec<Entry>,
     pub history: History,
     generation: u64,
-}
-
-/// A bug in one provider must not take the palette down.
-fn ask(p: &dyn Provider, q: &Query, out: &mut Vec<Item>) {
-    let mut items = Vec::new();
-    if catch_unwind(AssertUnwindSafe(|| p.query(q, &mut items))).is_ok() {
-        out.append(&mut items);
-    }
+    deliver: Deliver,
 }
 
 /// Answers to every reading of the query.
 fn ask_all(p: &dyn Provider, readings: &[Query], out: &mut Vec<Item>) {
     for (n, q) in readings.iter().enumerate() {
         let from = out.len();
-        ask(p, q, out);
+        p.query(q, out);
         for i in out[from..].iter_mut().filter(|i| n > 0 && i.score > rank::LAST_RESORT) {
             i.score = (i.score - OTHER_READING).max(rank::LAST_RESORT + 1);
         }
@@ -83,18 +83,28 @@ impl Engine {
             .collect();
         let slots = providers
             .into_iter()
-            .enumerate()
-            .map(|(slot, provider)| {
-                let mailbox = (provider.speed() == Speed::Background).then(|| {
-                    let mailbox = Arc::new(Mailbox::default());
-                    let (p, m, d) = (provider.clone(), mailbox.clone(), deliver.clone());
-                    std::thread::Builder::new().name(p.id().into()).spawn(move || serve(slot, p, m, d)).unwrap();
-                    mailbox
-                });
+            .map(|provider| {
+                let mailbox = (provider.speed() == Speed::Background).then(|| Arc::new(Mailbox::default()));
                 Slot { provider, mailbox, cached: Vec::new() }
             })
             .collect();
-        Self { slots, scopes, history, generation: 0 }
+        Self { slots, scopes, history, generation: 0, deliver }
+    }
+
+    /// Puts a query to a background provider.
+    fn post(&self, slot: usize, readings: Vec<Query>) {
+        let Slot { provider, mailbox: Some(mailbox), .. } = &self.slots[slot] else {
+            return;
+        };
+        let mut pending = mailbox.state.lock().unwrap();
+        pending.request = Some((self.generation, readings));
+        if pending.served {
+            mailbox.signal.notify_one();
+        } else {
+            pending.served = true;
+            let (p, m, d) = (provider.clone(), mailbox.clone(), self.deliver.clone());
+            platform::spawn(provider.id(), move || serve(slot, p, m, d));
+        }
     }
 
     pub fn on_summon(&mut self) {
@@ -119,7 +129,8 @@ impl Engine {
         let readings = Query::readings(raw, scope.is_some());
         let empty = readings[0].is_empty();
         let needles: Vec<Needle> = readings.iter().map(|q| Needle::new(&q.text)).collect();
-        for s in &mut self.slots {
+        for slot in 0..self.slots.len() {
+            let s = &mut self.slots[slot];
             let Some(mailbox) = &s.mailbox else { continue };
             let wanted = match scope {
                 Some(id) => id == s.provider.id(),
@@ -127,7 +138,7 @@ impl Engine {
             };
             if !wanted {
                 s.cached.clear();
-                *mailbox.request.lock().unwrap() = None;
+                mailbox.state.lock().unwrap().request = None;
                 continue;
             }
             // Until fresh results arrive keep the old ones that still fit, so the
@@ -138,8 +149,7 @@ impl Engine {
                     needles.iter().any(|n| n.score(&title).is_some())
                 });
             }
-            *mailbox.request.lock().unwrap() = Some((self.generation, readings.clone()));
-            mailbox.signal.notify_one();
+            self.post(slot, readings.clone());
         }
         self.collect(&readings, scope)
     }
@@ -151,10 +161,9 @@ impl Engine {
         if scope.is_none() && readings[0].is_empty() {
             return;
         }
-        for s in self.slots.iter().filter(|s| scope.is_none_or(|id| id == s.provider.id())) {
-            if let Some(mailbox) = &s.mailbox {
-                *mailbox.request.lock().unwrap() = Some((self.generation, readings.clone()));
-                mailbox.signal.notify_one();
+        for (slot, s) in self.slots.iter().enumerate() {
+            if scope.is_none_or(|id| id == s.provider.id()) {
+                self.post(slot, readings.clone());
             }
         }
     }
@@ -205,8 +214,8 @@ impl Engine {
             }
         }
         out.sort_by(|a, b| b.score.cmp(&a.score));
-        let mut seen = std::collections::HashSet::new();
-        out.retain(|i| seen.insert(i.id.clone()));
+        let mut seen = Seen::default();
+        out.retain(|i| seen.insert(&i.id));
         // Start already lists some of the classic tools; one entry is enough.
         let apps: Vec<String> = out.iter().filter(|i| i.kind == "App").map(|i| i.title.to_lowercase()).collect();
         out.retain(|i| i.kind != "Tool" || !apps.contains(&i.title.to_lowercase()));
@@ -222,7 +231,7 @@ impl Engine {
         // Providers may surface live state (running timers) for an empty query.
         let empty = Query::default();
         for s in self.slots.iter().filter(|s| s.mailbox.is_none()) {
-            ask(&*s.provider, &empty, &mut out);
+            s.provider.query(&empty, &mut out);
         }
         out.truncate(3);
         let starters = crate::providers::STARTERS.iter().map(|s| s.to_string());
@@ -258,14 +267,18 @@ impl Entry {
 }
 
 fn serve(slot: usize, provider: Arc<dyn Provider>, mailbox: Arc<Mailbox>, deliver: Deliver) {
-    crate::platform::init_thread();
     loop {
         let (generation, readings) = {
-            let mut r = mailbox.request.lock().unwrap();
+            let mut p = mailbox.state.lock().unwrap();
             loop {
-                match r.take() {
-                    Some(q) => break q,
-                    None => r = mailbox.signal.wait(r).unwrap(),
+                if let Some(q) = p.request.take() {
+                    break q;
+                }
+                let (next, wait) = mailbox.signal.wait_timeout(p, platform::IDLE).unwrap();
+                p = next;
+                if wait.timed_out() && p.request.is_none() {
+                    p.served = false;
+                    return;
                 }
             }
         };

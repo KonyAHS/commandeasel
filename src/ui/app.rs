@@ -4,7 +4,7 @@
 //! window deactivates ours), so all state sits in `Cell`/`RefCell` and no borrow
 //! is ever held across a call that can send a message.
 
-use super::gfx::{Kit, Painter, Rect, WM_ICON, as_target, software_target};
+use super::gfx::{Canvas, Kit, Painter, Rect, WM_ICON};
 use super::theme::{self, Theme};
 use super::tray::{self, WM_TRAY};
 use super::view::{self, HEIGHT, Hit, INPUT, INPUT_LINE, State, WIDTH};
@@ -21,7 +21,6 @@ use std::cell::{Cell, OnceCell, RefCell};
 use std::sync::Arc;
 use std::time::Instant;
 use windows::Win32::Foundation::*;
-use windows::Win32::Graphics::Direct2D::*;
 use windows::Win32::Graphics::Dwm::*;
 use windows::Win32::Graphics::Gdi::*;
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
@@ -44,6 +43,11 @@ const TIMER_LAUNCH: usize = 3;
 const TIMER_PASTE: usize = 4;
 const TIMER_HOTKEY: usize = 5;
 const TIMER_UPDATE: usize = 6;
+const TIMER_CHECK: usize = 7;
+const TIMER_REST: usize = 8;
+
+/// Closed for this many milliseconds, the palette gives back what it can load again.
+const REST: u32 = 15_000;
 
 const HOTKEY_MAIN: i32 = 1;
 const HOTKEY_FALLBACK: i32 = 2;
@@ -54,7 +58,7 @@ struct App {
     hwnd: HWND,
     edit: HWND,
     kit: Kit,
-    surface: RefCell<Option<Surface>>,
+    painter: Painter,
     engine: RefCell<Engine>,
     font: Cell<HFONT>,
     theme: Cell<&'static Theme>,
@@ -79,49 +83,6 @@ struct App {
     hotkeys: RefCell<(String, String)>,
     owns_main_hotkey: Cell<bool>,
     taskbar_created: u32,
-}
-
-/// Back buffer in main memory, copied to the window in one go.
-struct Surface {
-    target: ID2D1DCRenderTarget,
-    painter: Painter,
-    dc: HDC,
-    bitmap: HBITMAP,
-    size: (i32, i32),
-}
-
-impl Surface {
-    fn new(kit: &Kit, size: (i32, i32)) -> windows::core::Result<Self> {
-        let info = BITMAPINFO {
-            bmiHeader: BITMAPINFOHEADER {
-                biSize: size_of::<BITMAPINFOHEADER>() as u32,
-                biWidth: size.0,
-                biHeight: -size.1,
-                biPlanes: 1,
-                biBitCount: 32,
-                biCompression: BI_RGB.0,
-                ..Default::default()
-            },
-            ..Default::default()
-        };
-        unsafe {
-            let target = kit.d2d.CreateDCRenderTarget(&software_target())?;
-            let painter = Painter::new(as_target(&target)?)?;
-            let bitmap = CreateDIBSection(None, &info, DIB_RGB_COLORS, &mut std::ptr::null_mut(), None, 0)?;
-            let dc = CreateCompatibleDC(None);
-            SelectObject(dc, bitmap.into());
-            Ok(Self { target, painter, dc, bitmap, size })
-        }
-    }
-}
-
-impl Drop for Surface {
-    fn drop(&mut self) {
-        unsafe {
-            let _ = DeleteDC(self.dc);
-            let _ = DeleteObject(self.bitmap.into());
-        }
-    }
 }
 
 thread_local! {
@@ -164,7 +125,7 @@ pub fn run(background: bool) {
             }
         });
         // Provider threads may be inside blocking calls; there is nothing to save.
-        std::process::exit(0);
+        crate::platform::exit(0);
     }
 }
 
@@ -231,8 +192,8 @@ unsafe fn start(background: bool) -> windows::core::Result<()> {
         let app = App {
             hwnd,
             edit,
-            kit: Kit::new()?,
-            surface: RefCell::new(None),
+            kit: Kit::default(),
+            painter: Painter::default(),
             engine: RefCell::new(engine),
             font: Cell::default(),
             theme: Cell::new(theme::current()),
@@ -261,7 +222,9 @@ unsafe fn start(background: bool) -> windows::core::Result<()> {
             let a = a.get().unwrap();
             a.register_hotkeys();
             tray::add(a.hwnd, &a.active_hotkey());
-            update::watch();
+            update::clean_up();
+            SetTimer(Some(a.hwnd), TIMER_CHECK, update::FIRST, None);
+            SetTimer(Some(a.hwnd), TIMER_REST, REST, None);
             if !background {
                 a.show();
             }
@@ -425,9 +388,8 @@ impl App {
             let _ = ShowWindow(self.hwnd, SW_HIDE);
         }
         self.items.take();
-        if let Some(s) = &*self.surface.borrow() {
-            s.painter.trim();
-        }
+        self.painter.rest(&self.engine.borrow().current("", None));
+        unsafe { SetTimer(Some(self.hwnd), TIMER_REST, REST, None) };
     }
 
     fn set_dpi(&self, dpi: u32) {
@@ -629,8 +591,12 @@ impl App {
     }
 
     fn run_task(&self, n: usize) {
-        let Some(item) = self.items.borrow().get(self.selected.get()).cloned() else { return };
-        let Some(task) = item.tasks.get(n) else { return };
+        let Some(item) = self.items.borrow().get(self.selected.get()).cloned() else {
+            return;
+        };
+        let Some(task) = item.tasks.get(n) else {
+            return;
+        };
         if task.confirm && !self.confirming.replace(true) {
             self.redraw();
             return;
@@ -777,11 +743,7 @@ impl App {
         unsafe {
             let mut ps = PAINTSTRUCT::default();
             let dc = BeginPaint(self.hwnd, &mut ps);
-            if self.draw(dc).is_err() {
-                // Start over with a new target.
-                *self.surface.borrow_mut() = None;
-                self.redraw();
-            }
+            self.draw(dc);
             let _ = EndPaint(self.hwnd, &ps);
             if self.glide.get().is_some_and(|(_, t)| t.elapsed().as_secs_f32() * 1000.0 >= GLIDE_MS) {
                 self.glide.set(None);
@@ -793,24 +755,19 @@ impl App {
         }
     }
 
-    fn draw(&self, dc: HDC) -> windows::core::Result<()> {
+    fn draw(&self, dc: HDC) {
         let mut rc = RECT::default();
-        unsafe { GetClientRect(self.hwnd, &mut rc)? };
-        let size = (rc.right, rc.bottom);
-        if size.0 <= 0 || size.1 <= 0 {
-            return Ok(());
-        }
-        let mut surface = self.surface.borrow_mut();
-        if surface.as_ref().is_none_or(|s| s.size != size) {
-            *surface = Some(Surface::new(&self.kit, size)?);
-        }
-        let s = surface.as_ref().unwrap();
+        let _ = unsafe { GetClientRect(self.hwnd, &mut rc) };
+        let (w, h) = (rc.right.max(0), rc.bottom.max(0));
         let highlight = Some(self.highlight(&self.items.borrow()));
-        unsafe { s.target.BindDC(s.dc, &rc)? };
         self.with_state(highlight, |state| {
-            s.painter.frame(&self.kit, self.dpi.get().max(96) as f32, |c| view::draw(c, state))
-        })?;
-        unsafe { BitBlt(dc, 0, 0, size.0, size.1, Some(s.dc), 0, 0, SRCCOPY) }
+            let paint = |c: &Canvas| view::draw(c, state);
+            self.painter.frame(&self.kit, (w as usize, h as usize), self.scale(), paint, |pixels| unsafe {
+                let info = shell::bitmap_info(w, h);
+                let (w, h) = (w as u32, h as u32);
+                SetDIBitsToDevice(dc, 0, 0, w, h, 0, 0, 0, h, pixels.as_ptr() as _, &info, DIB_RGB_COLORS);
+            });
+        });
     }
 
     fn timer(&self, id: usize) {
@@ -824,6 +781,19 @@ impl App {
                     PostQuitMessage(0);
                 }
             },
+            TIMER_CHECK => {
+                unsafe { SetTimer(Some(self.hwnd), TIMER_CHECK, update::EVERY, None) };
+                update::check_by_itself();
+            }
+            TIMER_REST => {
+                unsafe {
+                    let _ = KillTimer(Some(self.hwnd), TIMER_REST);
+                }
+                if !self.visible.get() {
+                    self.kit.rest();
+                    platform::rest();
+                }
+            }
             TIMER_HOTKEY => {
                 self.register_hotkeys();
                 if self.owns_main_hotkey.get() {

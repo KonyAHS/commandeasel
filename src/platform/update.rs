@@ -4,15 +4,17 @@
 //! GitHub publishes for it and swapped in. The window then restarts into it as
 //! soon as the palette is closed.
 
-use super::{http, time};
-use crate::core::config;
-use serde::Deserialize;
-use std::os::windows::process::CommandExt;
+use super::{http, process, time};
+use crate::core::{config, data};
+use std::fs::File;
+use std::os::windows::io::AsRawHandle;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
-use std::time::Duration;
-use windows::Win32::Foundation::CloseHandle;
+use windows::Win32::Foundation::{CloseHandle, HANDLE};
 use windows::Win32::Security::Cryptography::{BCRYPT_SHA256_ALG_HANDLE, BCryptHash};
+use windows::Win32::Storage::FileSystem::{FILE_PROVIDER_COMPRESSION_LZX, WOF_PROVIDER_FILE};
+use windows::Win32::System::IO::DeviceIoControl;
+use windows::Win32::System::Ioctl::{FSCTL_SET_EXTERNAL_BACKING, WOF_CURRENT_VERSION};
 use windows::Win32::System::Threading::{OpenProcess, PROCESS_SYNCHRONIZE, WaitForSingleObject};
 use windows::Win32::UI::WindowsAndMessaging::WM_APP;
 
@@ -24,20 +26,9 @@ pub const TAKE_OVER: &str = "--updated";
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 const REPOSITORY: &str = env!("CARGO_PKG_REPOSITORY");
 const ASSET: &str = "commandeasel.exe";
-const EVERY: Duration = Duration::from_secs(6 * 60 * 60);
-
-#[derive(Deserialize)]
-struct Release {
-    tag_name: String,
-    assets: Vec<Asset>,
-}
-
-#[derive(Deserialize)]
-struct Asset {
-    name: String,
-    browser_download_url: String,
-    digest: Option<String>,
-}
+/// Milliseconds from the start to the first check, and between checks.
+pub const FIRST: u32 = 20_000;
+pub const EVERY: u32 = 6 * 60 * 60 * 1000;
 
 /// What the last check found, for the palette. Also makes sure only one runs.
 static STATE: Mutex<String> = Mutex::new(String::new());
@@ -76,9 +67,33 @@ fn installed() -> Option<PathBuf> {
     exe.parent()?.to_string_lossy().eq_ignore_ascii_case(&home.to_string_lossy()).then_some(exe)
 }
 
+/// Lets Windows keep the file compressed, which halves what it takes on the disk. Not
+/// every file system can, and then it stays as it is.
+fn compress(path: &Path) {
+    // WOF_EXTERNAL_INFO followed by FILE_PROVIDER_EXTERNAL_INFO_V1.
+    const REQUEST: [u32; 5] = [WOF_CURRENT_VERSION, WOF_PROVIDER_FILE, 1, FILE_PROVIDER_COMPRESSION_LZX, 0];
+    let Ok(file) = File::options().read(true).write(true).open(path) else {
+        return;
+    };
+    let request = (REQUEST.as_ptr().cast(), size_of_val(&REQUEST) as u32);
+    unsafe {
+        let _ = DeviceIoControl(
+            HANDLE(file.as_raw_handle()),
+            FSCTL_SET_EXTERNAL_BACKING,
+            Some(request.0),
+            request.1,
+            None,
+            0,
+            None,
+            None,
+        );
+    }
+}
+
 fn swap(exe: &Path, data: &[u8]) -> std::io::Result<()> {
     let (new, old) = (exe.with_extension("exe.new"), exe.with_extension("exe.old"));
     std::fs::write(&new, data)?;
+    compress(&new);
     let _ = std::fs::remove_file(&old);
     // A running exe cannot be overwritten, but it can be renamed.
     std::fs::rename(exe, &old)?;
@@ -97,17 +112,21 @@ pub fn check() {
 fn run() -> Result<String, &'static str> {
     let repo = REPOSITORY.strip_prefix("https://github.com/").ok_or("no GitHub repository")?;
     let body = http::get("api.github.com", &format!("/repos/{repo}/releases/latest")).ok_or("GitHub did not answer")?;
-    let release: Release = serde_json::from_slice(&body).map_err(|_| "unexpected answer from GitHub")?;
-    if !is_newer(&release.tag_name, VERSION) {
+    let release = data::json(&body).ok_or("unexpected answer from GitHub")?;
+    let tag = release.get("tag_name").and_then(|t| t.text()).ok_or("unexpected answer from GitHub")?;
+    if !is_newer(tag, VERSION) {
         return Ok(format!("up to date, checked {}", time::clock(time::Zone::local().from_utc(time::utc_now()))));
     }
-    let tag = &release.tag_name;
     let Some(exe) = installed() else {
         return Ok(format!("{tag} is available, but this copy is not the installed one"));
     };
-    let asset = release.assets.iter().find(|a| a.name == ASSET).ok_or("the release has no exe")?;
-    let wanted = asset.digest.as_deref().and_then(|d| d.strip_prefix("sha256:")).ok_or("the release has no checksum")?;
-    let path = asset.browser_download_url.strip_prefix("https://github.com").ok_or("unexpected download address")?;
+    let assets = release.get("assets").and_then(|a| a.list()).unwrap_or_default();
+    let asset = assets.iter().find(|a| a.get("name").and_then(|n| n.text()) == Some(ASSET));
+    let asset = |key: &str| asset.and_then(|a| a.get(key)?.text());
+    asset("name").ok_or("the release has no exe")?;
+    let wanted = asset("digest").and_then(|d| d.strip_prefix("sha256:")).ok_or("the release has no checksum")?;
+    let path = asset("browser_download_url").and_then(|u| u.strip_prefix("https://github.com"));
+    let path = path.ok_or("unexpected download address")?;
     let data = http::get("github.com", path).ok_or("the download failed")?;
     if sha256(&data).is_none_or(|h| !h.eq_ignore_ascii_case(wanted)) {
         return Err("the download is damaged");
@@ -117,31 +136,23 @@ fn run() -> Result<String, &'static str> {
     Ok(format!("{tag} starts when you close this"))
 }
 
-/// Checks shortly after the start and a few times a day, if the user wants that.
-pub fn watch() {
-    super::spawn("update", || {
-        if let Some(exe) = installed() {
-            let _ = std::fs::remove_file(exe.with_extension("exe.old"));
-        }
-        std::thread::sleep(Duration::from_secs(20));
-        loop {
-            if config::get().auto_update && installed().is_some() {
-                check();
-            }
-            std::thread::sleep(EVERY);
-        }
-    });
+/// Checks for a new version in the background, if the user wants that.
+pub fn check_by_itself() {
+    if config::get().auto_update && installed().is_some() {
+        super::spawn("update", check);
+    }
 }
 
-/// Starts the new version, which waits for this process to end. True if it runs.
+/// Removes what the last update left behind.
+pub fn clean_up() {
+    if let Some(exe) = installed() {
+        let _ = std::fs::remove_file(exe.with_extension("exe.old"));
+    }
+}
+
+/// Starts the program again, to run as soon as this process has ended. True if it did.
 pub fn hand_over() -> bool {
-    installed().is_some_and(|exe| {
-        std::process::Command::new(exe)
-            .args([TAKE_OVER, &std::process::id().to_string()])
-            .creation_flags(0x0000_0008) // DETACHED_PROCESS
-            .spawn()
-            .is_ok()
-    })
+    process::start(&[TAKE_OVER, &std::process::id().to_string()], None).is_some()
 }
 
 pub fn wait_for(pid: &str) {
@@ -183,6 +194,10 @@ mod tests {
         swap(&exe, b"three").unwrap();
         let read = |n: &str| std::fs::read_to_string(dir.join(n)).unwrap();
         assert_eq!((read("commandeasel.exe"), read("commandeasel.exe.old")), ("three".into(), "two".into()));
+        // More than a few kilobytes, or there is nothing to gain.
+        let long = "commandeasel ".repeat(10_000);
+        swap(&exe, long.as_bytes()).unwrap();
+        assert_eq!(read("commandeasel.exe"), long);
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }

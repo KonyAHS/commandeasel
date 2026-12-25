@@ -3,7 +3,7 @@ use crate::core::item::{Icon, Item, Outcome, Task, Tone, rank};
 use crate::core::provider::{Provider, Query, Scope};
 use crate::platform::time::{Zone, clock};
 use crate::platform::toast::{self, Alarm};
-use crate::platform::{self};
+use crate::platform::{self, float};
 use std::sync::{Arc, RwLock};
 
 const GLYPH: char = '\u{e916}';
@@ -55,7 +55,9 @@ fn parse(q: &str) -> Option<Request> {
             let r = rest.trim_start();
             let r = r.strip_prefix("and ").unwrap_or(r).trim_start();
             let n = r.bytes().take_while(|b| b.is_ascii_digit() || matches!(b, b'.' | b',')).count();
-            let Ok(v) = r[..n].replace(',', ".").parse::<f64>() else { break };
+            let Some(v) = float::parse(&r[..n].replace(',', ".")) else {
+                break;
+            };
             let after = r[n..].trim_start();
             let end = after.find(|c: char| !c.is_alphabetic()).unwrap_or(after.len());
             let unit = match &after[..end] {

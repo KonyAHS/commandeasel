@@ -5,9 +5,15 @@
 use crate::core::config::{ThemeChoice, get};
 use crate::core::item::Tone;
 use crate::platform::registry;
-use windows::Win32::Graphics::Direct2D::Common::D2D1_COLOR_F;
 
-pub type Color = D2D1_COLOR_F;
+/// Not premultiplied, 0 to 1.
+#[derive(Clone, Copy)]
+pub struct Color {
+    pub r: f32,
+    pub g: f32,
+    pub b: f32,
+    pub a: f32,
+}
 
 pub const fn rgb(v: u32) -> Color {
     rgba(v, 1.0)

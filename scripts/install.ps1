@@ -8,17 +8,23 @@ $exe = Join-Path $dir 'commandeasel.exe'
 
 if ($Build) {
     $root = Split-Path $PSScriptRoot
-    cargo build --release --manifest-path (Join-Path $root 'Cargo.toml')
-    if ($LASTEXITCODE) { throw 'The build failed.' }
-    $source = Join-Path $root 'target\release\commandeasel.exe'
+    & (Join-Path $PSScriptRoot 'build.ps1')
+    $source = Join-Path $root 'target\commandeasel.exe'
 } else {
     [Net.ServicePointManager]::SecurityProtocol = 'Tls12'
     $ProgressPreference = 'SilentlyContinue'
     $release = Invoke-RestMethod 'https://api.github.com/repos/KonyAHS/commandeasel/releases/latest'
-    $asset = $release.assets | Where-Object name -eq 'commandeasel.exe'
+    # The same file twice, once packed. Releases up to 0.3.0 only have the exe.
+    $asset = $release.assets | Where-Object name -in 'commandeasel.cab', 'commandeasel.exe' | Sort-Object name | Select-Object -First 1
     $source = Join-Path $env:TEMP "commandeasel-$PID.exe"
-    Invoke-WebRequest $asset.browser_download_url -OutFile $source -UseBasicParsing
-    if ("sha256:$((Get-FileHash $source).Hash)" -ne $asset.digest) { throw 'The download is damaged. Please try again.' }
+    $download = Join-Path $env:TEMP "commandeasel-$PID$([IO.Path]::GetExtension($asset.name))"
+    Invoke-WebRequest $asset.browser_download_url -OutFile $download -UseBasicParsing
+    if ("sha256:$((Get-FileHash $download).Hash)" -ne $asset.digest) { throw 'The download is damaged. Please try again.' }
+    if ($download -ne $source) {
+        & "$env:SystemRoot\System32\expand.exe" $download $source | Out-Null
+        if ($LASTEXITCODE) { throw 'The download could not be unpacked.' }
+        Remove-Item $download
+    }
 }
 
 $running = Get-Process commandeasel -ErrorAction Ignore
@@ -32,6 +38,8 @@ for ($i = 0; $i -lt 50 -and -not $copied; $i++) {
     catch [System.IO.IOException] { Start-Sleep -Milliseconds 100 }
 }
 if (-not $Build) { Remove-Item $source }
+# Windows keeps the file compressed, at half the size. Where it cannot, nothing changes.
+if ($copied) { & "$env:SystemRoot\System32\compact.exe" /c /exe:lzx $exe | Out-Null }
 
 if ($first -and $copied) {
     # Later installs leave this alone, in case it was turned off on purpose.

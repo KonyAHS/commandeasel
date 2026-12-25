@@ -1,11 +1,11 @@
 use crate::core::config;
 use crate::core::history::now;
 use crate::core::item::{Icon, Item, Outcome, Task, Tone, rank};
+use crate::core::map::Seen;
 use crate::core::matcher::{Hay, Needle};
 use crate::core::provider::{Provider, Query, Scope, Speed};
 use crate::platform::everything::{self, Hit};
 use crate::platform::{clipboard, shell, time};
-use std::collections::HashSet;
 use std::path::Path;
 
 const LIMIT: usize = 24;
@@ -55,7 +55,11 @@ fn size(n: i64) -> String {
         v /= 1024.0;
         u += 1;
     }
-    if u == 0 || v >= 100.0 { format!("{v:.0} {}", UNITS[u]) } else { format!("{v:.1} {}", UNITS[u]) }
+    if u == 0 || v >= 100.0 {
+        return format!("{} {}", v.round() as i64, UNITS[u]);
+    }
+    let tenths = (v * 10.0).round() as i64;
+    format!("{}.{} {}", tenths / 10, tenths % 10, UNITS[u])
 }
 
 fn place_score(path: &str) -> i32 {
@@ -167,8 +171,8 @@ impl Provider for Files {
         }
         let needle = Needle::new(&q.text);
         let t = now() as i64;
-        let mut seen = HashSet::new();
-        hits.retain(|h| seen.insert(h.path.clone()));
+        let mut seen = Seen::default();
+        hits.retain(|h| seen.insert(&h.path));
         let (programs, rest): (Vec<_>, Vec<_>) =
             hits.into_iter().map(|h| build(h, &needle, t)).partition(|(_, program)| *program);
         let items = |v: Vec<(Item, bool)>| v.into_iter().map(|(i, _)| i).collect();
@@ -222,6 +226,11 @@ mod tests {
         let order = arrange(vec![score(exe)], vec![score(doc)], LIMIT);
         assert_eq!(order[0].title, "CrashReporter.exe");
         assert!(order[0].score > order[1].score);
+    }
+    #[test]
+    fn sizes() {
+        let all = [0, 1023, 1024, 1536, 102_300, 1 << 20, 5_000_000_000, 3 << 40].map(size);
+        assert_eq!(all, ["0 B", "1023 B", "1.0 KB", "1.5 KB", "99.9 KB", "1.0 MB", "4.7 GB", "3.0 TB"]);
     }
     #[test]
     fn programs_leave_room() {

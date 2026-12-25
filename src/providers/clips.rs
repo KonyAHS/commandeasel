@@ -1,9 +1,9 @@
 use crate::core::item::{Icon, Item, Outcome, Picture, Task, Tone};
+use crate::core::map::Map;
 use crate::core::matcher::{Hay, Needle};
 use crate::core::provider::{Provider, Query, Scope, Speed};
 use crate::platform::clipboard::{self, Clip, ClipHistory, Image};
 use crate::platform::{self, picture, shell};
-use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
@@ -15,7 +15,7 @@ pub struct Clips(Arc<Gallery>);
 /// and only as long as Windows keeps the clip.
 #[derive(Default)]
 struct Gallery {
-    seen: Mutex<HashMap<String, Seen>>,
+    seen: Mutex<Map<Seen>>,
     busy: AtomicBool,
 }
 
@@ -39,7 +39,7 @@ impl Gallery {
         let images: Vec<(String, Image)> =
             clips.iter().filter(|c| c.text.is_none()).filter_map(|c| Some((c.id.clone(), c.image.clone()?))).collect();
         let mut seen = self.seen.lock().unwrap();
-        seen.retain(|id, _| images.iter().any(|i| i.0 == *id));
+        seen.retain(|id| images.iter().any(|i| i.0 == id));
         let done = images.iter().all(|i| seen.get(&i.0).is_some_and(|s| s.lines.is_some()));
         if !done && !self.busy.swap(true, Ordering::AcqRel) {
             let gallery = self.clone();
@@ -60,14 +60,16 @@ impl Gallery {
     fn look(&self, images: &[(String, Image)]) -> bool {
         let mut progress = false;
         for (id, image) in images {
-            if self.seen.lock().unwrap().contains_key(id) {
+            if self.seen.lock().unwrap().get(id).is_some() {
                 continue;
             }
-            let Ok(full) = image.open().and_then(|s| picture::pixels(&picture::decode(&s)?)) else { continue };
+            let Ok(full) = image.open().and_then(|s| picture::pixels(&picture::decode(&s)?)) else {
+                continue;
+            };
             let (tile, preview) = (picture::tile(&full, TILE), picture::fit(&full, PREVIEW));
             let picture = Arc::new(Picture { id: id.clone(), tile, preview });
             let seen = Seen { picture, size: (full.width, full.height), lines: None };
-            self.seen.lock().unwrap().insert(id.clone(), seen);
+            self.seen.lock().unwrap().insert(id, seen);
             progress = true;
             platform::ask_again();
         }
@@ -76,7 +78,9 @@ impl Gallery {
             if self.seen.lock().unwrap().get(id).is_none_or(|s| s.lines.is_some()) {
                 continue;
             }
-            let Ok(bitmap) = image.open().and_then(|s| picture::decode(&s)) else { continue };
+            let Ok(bitmap) = image.open().and_then(|s| picture::decode(&s)) else {
+                continue;
+            };
             let lines = Arc::new(reader.read(&bitmap));
             if let Some(s) = self.seen.lock().unwrap().get_mut(id) {
                 s.lines = Some(lines);
@@ -97,7 +101,9 @@ fn find(needle: &Needle, lines: &[String]) -> Option<String> {
     // Long lines start shortly before the match, or it would be cut off.
     let units: Vec<u16> = best.encode_utf16().collect();
     let at = needle.highlight(best).first().map_or(0, |m| m.0 as usize);
-    let Some(before) = at.checked_sub(20).filter(|_| at > 40) else { return Some(best.clone()) };
+    let Some(before) = at.checked_sub(20).filter(|_| at > 40) else {
+        return Some(best.clone());
+    };
     let from = units[..before].iter().rposition(|c| *c == 32).map_or(before, |i| i + 1);
     Some(format!("\u{2026}{}", String::from_utf16_lossy(&units[from..])))
 }
@@ -132,7 +138,14 @@ fn item(n: usize, c: Clip, seen: Option<Seen>, found: Option<String>) -> Option<
             .subtitle(subtitle)
             .score(1000 - n as i32)
             .ephemeral()
-            .task(Task::inline("Paste", "paste", '\u{e77f}', move || if put(&a) { Outcome::Paste } else { Outcome::Hide }))
+            .task(Task::inline(
+                "Paste",
+                "paste",
+                '\u{e77f}',
+                move || {
+                    if put(&a) { Outcome::Paste } else { Outcome::Hide }
+                },
+            ))
             .task(Task::inline("Copy", "copy", '\u{e8c8}', move || {
                 put(&b);
                 Outcome::Hide

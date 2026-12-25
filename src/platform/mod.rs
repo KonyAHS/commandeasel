@@ -2,21 +2,29 @@
 
 pub mod clipboard;
 pub mod everything;
+pub mod float;
 pub mod http;
 pub mod layout;
 pub mod picture;
+pub mod process;
 pub mod registry;
 pub mod shell;
 pub mod time;
 pub mod toast;
 pub mod update;
 
+use std::ffi::c_void;
+use std::sync::OnceLock;
 use std::sync::atomic::{AtomicIsize, Ordering};
+use std::time::{Duration, Instant};
 use windows::Win32::Foundation::{CloseHandle, HWND, LPARAM, WPARAM};
 use windows::Win32::Globalization::{GetLocaleInfoEx, GetUserDefaultGeoName, LOCALE_SINTLSYMBOL};
-use windows::Win32::System::Com::{COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE, CoInitializeEx};
+use windows::Win32::System::Com::{COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE, CoInitializeEx, CoUninitialize};
+use windows::Win32::System::Diagnostics::Debug::{EXCEPTION_POINTERS, SetUnhandledExceptionFilter};
+use windows::Win32::System::Memory::{GetProcessHeap, HEAP_FLAGS, HeapCompact};
 use windows::Win32::System::Threading::{
-    OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW,
+    CreateThread, ExitProcess, GetCurrentProcess, OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION,
+    QueryFullProcessImageNameW, SetProcessWorkingSetSize, SetThreadDescription, THREAD_CREATION_FLAGS,
 };
 use windows::Win32::UI::WindowsAndMessaging::{GetWindowThreadProcessId, PostMessageW, WM_APP};
 use windows::core::{PCWSTR, PWSTR};
@@ -26,6 +34,11 @@ pub const WM_INVALIDATED: u32 = WM_APP + 1;
 
 /// Posted when a background provider would answer the current query better now.
 pub const WM_STALE: u32 = WM_APP + 8;
+
+/// Threads that ran out of work end after this long.
+pub const IDLE: Duration = Duration::from_secs(10);
+
+const EXCEPTION_EXECUTE_HANDLER: i32 = 1;
 
 static WINDOW: AtomicIsize = AtomicIsize::new(0);
 
@@ -55,6 +68,17 @@ pub fn init_thread() {
     }
 }
 
+/// Returns unused memory to Windows. What is needed again comes back from the standby
+/// list by itself, in a few milliseconds.
+pub fn rest() {
+    unsafe {
+        if let Ok(heap) = GetProcessHeap() {
+            HeapCompact(heap, HEAP_FLAGS(0));
+        }
+        let _ = SetProcessWorkingSetSize(GetCurrentProcess(), usize::MAX, usize::MAX);
+    }
+}
+
 /// Process id and executable behind a window.
 pub fn program(hwnd: HWND) -> Option<(u32, String)> {
     unsafe {
@@ -72,10 +96,44 @@ pub fn program(hwnd: HWND) -> Option<(u32, String)> {
 
 /// Runs `f` on a new, COM-ready thread.
 pub fn spawn(name: &str, f: impl FnOnce() + Send + 'static) {
-    let _ = std::thread::Builder::new().name(name.into()).spawn(move || {
+    type Job = Box<dyn FnOnce() + Send>;
+    unsafe extern "system" fn run(job: *mut c_void) -> u32 {
         init_thread();
-        f();
-    });
+        let job = unsafe { Box::from_raw(job as *mut Job) };
+        job();
+        unsafe { CoUninitialize() };
+        0
+    }
+    let job: Box<Job> = Box::new(Box::new(f));
+    let job = Box::into_raw(job) as *mut c_void;
+    unsafe {
+        match CreateThread(None, 0, Some(run), Some(job), THREAD_CREATION_FLAGS(0), None) {
+            Ok(h) => {
+                let _ = SetThreadDescription(h, PCWSTR(wide(name).as_ptr()));
+                let _ = CloseHandle(h);
+            }
+            Err(_) => drop(Box::from_raw(job as *mut Job)),
+        }
+    }
+}
+
+/// Ends the process now. The one in the standard library also brings the console along.
+pub fn exit(code: u32) -> ! {
+    unsafe { ExitProcess(code) }
+}
+
+/// A crash must not leave the user without the palette: it starts again by itself.
+pub fn survive_crashes() {
+    unsafe extern "system" fn again(_: *const EXCEPTION_POINTERS) -> i32 {
+        // Not when it crashes right away, or this would never end.
+        if STARTED.get().is_some_and(|t| t.elapsed() > Duration::from_secs(3)) {
+            update::hand_over();
+        }
+        EXCEPTION_EXECUTE_HANDLER
+    }
+    static STARTED: OnceLock<Instant> = OnceLock::new();
+    STARTED.get_or_init(Instant::now);
+    unsafe { SetUnhandledExceptionFilter(Some(again)) };
 }
 
 /// Currency of the country chosen in Windows, e.g. "EUR".

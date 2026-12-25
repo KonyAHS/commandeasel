@@ -6,7 +6,6 @@ use std::cell::RefCell;
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::System::DataExchange::COPYDATASTRUCT;
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
-use windows::Win32::System::Threading::GetCurrentThreadId;
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::{PCWSTR, w};
 
@@ -52,7 +51,9 @@ pub fn arguments(query: &str) -> String {
 
 /// Blocks until Everything answered (at most a second).
 pub fn search(query: &str, max: u32) -> Vec<Hit> {
-    let (Some(server), Some(window)) = (server(), reply_window()) else { return Vec::new() };
+    let (Some(server), Some(window)) = (server(), reply_window()) else {
+        return Vec::new();
+    };
     let mut msg: Vec<u8> = Vec::with_capacity(64 + query.len() * 2);
     for v in [
         window.0 as usize as u32,
@@ -106,17 +107,18 @@ fn reply_window() -> Option<HWND> {
     }
     unsafe {
         let instance = GetModuleHandleW(None).ok()?;
-        let name = wide(&format!("CommandEaselReply{}", GetCurrentThreadId()));
+        let name = w!("CommandEaselReply");
         let class = WNDCLASSW {
             lpfnWndProc: Some(proc),
             hInstance: instance.into(),
-            lpszClassName: PCWSTR(name.as_ptr()),
+            lpszClassName: name,
             ..Default::default()
         };
+        // Fails when an earlier thread did it already.
         RegisterClassW(&class);
         let h = CreateWindowExW(
             WINDOW_EX_STYLE(0),
-            PCWSTR(name.as_ptr()),
+            name,
             PCWSTR::null(),
             WINDOW_STYLE(0),
             0,

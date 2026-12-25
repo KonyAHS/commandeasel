@@ -1,14 +1,17 @@
 [package]
 name = "commandeasel"
-version = "0.3.0"
+version = "0.4.0"
 edition = "2024"
 description = "A native, prefix-free command palette for Windows"
 repository = "https://github.com/KonyAHS/commandeasel"
 
+[features]
+# --shot, --bench, --export-icon and --answers.
+tools = []
+# Set by scripts/build.ps1.
+small = []
+
 [dependencies]
-serde = { version = "1", features = ["derive"] }
-serde_json = "1"
-toml = { version = "1", default-features = false, features = ["parse", "serde", "std"] }
 windows-numerics = "0.3"
 
 [dependencies.windows]
@@ -40,10 +43,15 @@ features = [
   "Win32_System_Console",
   "Win32_System_Com_StructuredStorage",
   "Win32_System_DataExchange",
+  "Win32_System_Diagnostics_Debug",
   "Win32_System_Environment",
   "Win32_System_LibraryLoader",
   "Win32_System_Memory",
+  "Win32_System_IO",
+  "Win32_System_Ioctl",
+  "Win32_System_Kernel",
   "Win32_System_Ole",
+  "Win32_System_Pipes",
   "Win32_System_Power",
   "Win32_System_ProcessStatus",
   "Win32_System_Registry",
@@ -65,8 +73,10 @@ features = [
 [build-dependencies]
 embed-resource = "3"
 
+# What is released is smaller still, see scripts/build.ps1.
 [profile.release]
-opt-level = 3
+opt-level = "z"
+panic = "abort"
 lto = "fat"
 codegen-units = 1
 strip = true

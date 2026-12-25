@@ -1,12 +1,13 @@
 //! "3pm est", "tomorrow 9am pst to riyadh", "time in tokyo".
 
-#[path = "zone_table.rs"]
-mod table;
-
 use super::{Answer, Kind, Reply, splits, targets};
 use crate::core::config::Convert;
 use crate::platform::time::{DAY, Minutes, Zone, clock, days_from_civil, short_date, utc_now, weekday};
-use table::{ABBREVIATIONS, PLACES};
+
+/// Lines of what is typed, the Windows time zone and the name to show.
+const ABBREVIATIONS: &str = include_str!("abbreviations.txt");
+/// Lines of a city or country and its Windows time zone.
+const PLACES: &str = include_str!("places.txt");
 
 #[derive(Clone)]
 struct Place {
@@ -44,8 +45,12 @@ fn resolve(text: &str, home: &Place, exact: bool) -> Vec<Place> {
         "" => return Vec::new(),
         "local" | "here" | "home" | "me" | "my time" => return vec![home.clone()],
         "saudi" | "ksa" => return resolve("riyadh", home, true),
-        "gmt" => return vec![Place { label: "GMT".into(), zone: Zone::UTC }],
-        "utc" | "z" | "zulu" => return vec![Place { label: "UTC".into(), zone: Zone::UTC }],
+        "gmt" => {
+            return vec![Place { label: "GMT".into(), zone: Zone::UTC }];
+        }
+        "utc" | "z" | "zulu" => {
+            return vec![Place { label: "UTC".into(), zone: Zone::UTC }];
+        }
         _ => {}
     }
     if let Some(o) = offset(&q) {
@@ -53,14 +58,16 @@ fn resolve(text: &str, home: &Place, exact: bool) -> Vec<Place> {
         return vec![Place { label, zone: Zone::Fixed(o) }];
     }
     let mut out = Vec::new();
-    if let Some((_, z, label)) = ABBREVIATIONS.iter().find(|a| a.0 == q)
+    let known = ABBREVIATIONS.lines().find_map(|l| l.strip_prefix(q.as_str())?.strip_prefix('|')?.split_once('|'));
+    if let Some((z, label)) = known
         && let Some(zone) = windows_zone(z)
     {
         out.push(Place { label: label.to_string(), zone });
     }
     let mut hits: Vec<_> = PLACES
-        .iter()
-        .filter_map(|(name, z)| {
+        .lines()
+        .filter_map(|l| {
+            let (name, z) = l.split_once('|')?;
             let n = name.to_lowercase();
             let rank = if n == q {
                 0
@@ -366,7 +373,8 @@ mod tests {
 
     #[test]
     fn every_place_exists() {
-        for z in ABBREVIATIONS.iter().map(|a| a.1).chain(PLACES.iter().map(|p| p.1)) {
+        assert_eq!((ABBREVIATIONS.lines().count(), PLACES.lines().count()), (65, 188));
+        for z in ABBREVIATIONS.lines().chain(PLACES.lines()).map(|l| l.split('|').nth(1).unwrap()) {
             assert!(windows_zone(z).is_some(), "{z}");
         }
     }

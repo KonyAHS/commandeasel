@@ -4,8 +4,8 @@
 //!   --export-icon out.ico
 //!   --answers queries.txt     what the converter makes of each line
 
-use super::gfx::{Kit, Painter, Rect, as_target, software_target};
-use super::theme::{self, rgba};
+use super::gfx::{Canvas, Kit, Painter, Rect};
+use super::theme;
 use super::view::{self, HEIGHT, Hit, State, WIDTH};
 use crate::core::config;
 use crate::core::engine::{Batch, Engine};
@@ -20,34 +20,36 @@ use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, CoCreateInstance};
 use windows::core::{HSTRING, Result};
 
 struct Offscreen {
-    wic: IWICImagingFactory,
-    bitmap: IWICBitmap,
     painter: Painter,
-    size: (u32, u32),
+    size: (usize, usize),
+    scale: f32,
 }
 
 impl Offscreen {
-    fn new(kit: &Kit, w: u32, h: u32) -> Result<Self> {
-        unsafe {
-            let wic: IWICImagingFactory = CoCreateInstance(&CLSID_WICImagingFactory, None, CLSCTX_INPROC_SERVER)?;
-            let bitmap = wic.CreateBitmap(w, h, &GUID_WICPixelFormat32bppPBGRA, WICBitmapCacheOnDemand)?;
-            let target = kit.d2d.CreateWicBitmapRenderTarget(&bitmap, &software_target())?;
-            Ok(Self { wic, bitmap, painter: Painter::new(as_target(&target)?)?, size: (w, h) })
-        }
+    fn new(w: f32, h: f32, scale: f32) -> Self {
+        Self { painter: Painter::default(), size: ((w * scale) as usize, (h * scale) as usize), scale }
     }
 
-    fn save(&self, path: &str) -> Result<()> {
+    fn draw<T>(&self, kit: &Kit, paint: impl FnOnce(&Canvas), done: impl FnOnce(&[u32]) -> T) -> T {
+        self.painter.frame(kit, self.size, self.scale, paint, done)
+    }
+
+    fn save(&self, path: &str, pixels: &[u32]) -> Result<()> {
+        let (w, h) = (self.size.0 as u32, self.size.1 as u32);
+        let bytes: Vec<u8> = pixels.iter().flat_map(|p| p.to_le_bytes()).collect();
         unsafe {
-            let stream = self.wic.CreateStream()?;
+            let wic: IWICImagingFactory = CoCreateInstance(&CLSID_WICImagingFactory, None, CLSCTX_INPROC_SERVER)?;
+            let bitmap = wic.CreateBitmapFromMemory(w, h, &GUID_WICPixelFormat32bppPBGRA, w * 4, &bytes)?;
+            let stream = wic.CreateStream()?;
             stream.InitializeFromFilename(&HSTRING::from(path), GENERIC_WRITE.0)?;
-            let encoder = self.wic.CreateEncoder(&GUID_ContainerFormatPng, std::ptr::null())?;
+            let encoder = wic.CreateEncoder(&GUID_ContainerFormatPng, std::ptr::null())?;
             encoder.Initialize(&stream, WICBitmapEncoderNoCache)?;
             let mut frame = None;
             encoder.CreateNewFrame(&mut frame, std::ptr::null_mut())?;
             let frame = frame.unwrap();
             frame.Initialize(None)?;
-            frame.SetSize(self.size.0, self.size.1)?;
-            frame.WriteSource(&self.bitmap, std::ptr::null())?;
+            frame.SetSize(w, h)?;
+            frame.WriteSource(&bitmap, std::ptr::null())?;
             frame.Commit()?;
             encoder.Commit()
         }
@@ -89,7 +91,7 @@ impl Session {
 }
 
 pub fn run(tool: &str, args: &[String]) -> Result<()> {
-    let kit = Kit::new()?;
+    let kit = Kit::default();
     match tool {
         "--export-icon" => export_icon(&kit, &args[0]),
         "--answers" => {
@@ -129,7 +131,7 @@ fn shot(kit: &Kit, args: &[String]) -> Result<()> {
     let mut session = Session::new();
     let items = session.search(&query, scope.as_deref());
     let name = scope.as_deref().and_then(|s| session.engine.scope(s));
-    let out = Offscreen::new(kit, (WIDTH * scale) as u32, (HEIGHT * scale) as u32)?;
+    let out = Offscreen::new(WIDTH, HEIGHT, scale);
     let state = State {
         theme,
         query: &query,
@@ -147,10 +149,9 @@ fn shot(kit: &Kit, args: &[String]) -> Result<()> {
         status: &super::app::status(&session.engine),
     };
     // First pass requests the icons, second one has them.
-    out.painter.frame(kit, 96.0 * scale, |c| view::draw(c, &state))?;
+    out.draw(kit, |c| view::draw(c, &state), |_| ());
     kit.wait_for_icons();
-    out.painter.frame(kit, 96.0 * scale, |c| view::draw(c, &state))?;
-    out.save(&args[0])?;
+    out.draw(kit, |c| view::draw(c, &state), |p| out.save(&args[0], p))?;
     for i in items.iter().take(12) {
         println!("{:5}  {:10} {}  |  {}", i.score, i.kind, i.title, i.subtitle);
     }
@@ -159,7 +160,7 @@ fn shot(kit: &Kit, args: &[String]) -> Result<()> {
 
 fn bench(kit: &Kit, query: &str) -> Result<()> {
     let mut s = Session::new();
-    let out = Offscreen::new(kit, WIDTH as u32, HEIGHT as u32)?;
+    let out = Offscreen::new(WIDTH, HEIGHT, 1.0);
     let chars: Vec<char> = query.chars().collect();
     let mut worst = Duration::ZERO;
     let mut total = Duration::ZERO;
@@ -175,7 +176,11 @@ fn bench(kit: &Kit, query: &str) -> Result<()> {
             total += e;
         }
     }
-    println!("search: {:?} average per keystroke, {:?} worst", total / (ROUNDS * chars.len() as u32), worst);
+    println!(
+        "search: {} µs average per keystroke, {} worst",
+        (total / (ROUNDS * chars.len() as u32)).as_micros(),
+        worst.as_micros()
+    );
     let items = s.search(query, None);
     let state = State {
         theme: theme::current(),
@@ -193,14 +198,14 @@ fn bench(kit: &Kit, query: &str) -> Result<()> {
         flash: None,
         status: "",
     };
-    out.painter.frame(kit, 96.0, |c| view::draw(c, &state))?;
+    out.draw(kit, |c| view::draw(c, &state), |_| ());
     kit.wait_for_icons();
-    out.painter.frame(kit, 96.0, |c| view::draw(c, &state))?;
+    out.draw(kit, |c| view::draw(c, &state), |_| ());
     let t = Instant::now();
     for _ in 0..ROUNDS {
-        out.painter.frame(kit, 96.0, |c| view::draw(c, &state))?;
+        out.draw(kit, |c| view::draw(c, &state), |_| ());
     }
-    println!("draw:   {:?} average per frame", t.elapsed() / ROUNDS);
+    println!("draw:   {} µs average per frame", (t.elapsed() / ROUNDS).as_micros());
     Ok(())
 }
 
@@ -208,13 +213,10 @@ fn export_icon(kit: &Kit, path: &str) -> Result<()> {
     let dir = std::env::temp_dir();
     let mut images = Vec::new();
     for size in [16u32, 20, 24, 32, 48, 64, 256] {
-        let out = Offscreen::new(kit, size, size)?;
+        let out = Offscreen::new(size as f32, size as f32, 1.0);
         let tmp = dir.join(format!("commandeasel-{size}.png")).to_string_lossy().into_owned();
-        out.painter.frame(kit, 96.0, |c| {
-            unsafe { out.painter.target.Clear(Some(&rgba(0, 0.0))) };
-            c.logo(Rect::new(0.0, 0.0, size as f32, size as f32));
-        })?;
-        out.save(&tmp)?;
+        let logo = |c: &Canvas| c.logo(Rect::new(0.0, 0.0, size as f32, size as f32));
+        out.draw(kit, logo, |p| out.save(&tmp, p))?;
         images.push((size, std::fs::read(&tmp).unwrap_or_default()));
         let _ = std::fs::remove_file(tmp);
     }

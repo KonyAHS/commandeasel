@@ -135,7 +135,7 @@ fn feet_inches(out: &mut Vec<Answer>, cm: f64, src: &str) {
     let total = cm / CM_PER_INCH;
     let tenth = (total * 10.0).round() / 10.0;
     let feet = (tenth / 12.0).floor();
-    let text = format!("{feet} ft {} in", short(tenth - feet * 12.0, 1));
+    let text = format!("{} ft {} in", short(feet, 0), short(tenth - feet * 12.0, 1));
     let whole = total.round() as i64;
     let marks = format!("{}′ {}″", whole / 12, whole % 12);
     out.push(Answer::new(text, format!("{src} = {marks}  ·  ≈ {}", eighths(total))));

@@ -2,7 +2,7 @@
 //! Civil times are plain minutes since 1970-01-01 00:00 of whatever zone they are in.
 
 use super::from_wide;
-use std::collections::HashMap;
+use crate::core::map::Map;
 use std::sync::OnceLock;
 use windows::Win32::Foundation::SYSTEMTIME;
 use windows::Win32::Globalization::{GetTimeFormatEx, TIME_NOSECONDS};
@@ -155,16 +155,16 @@ pub fn preload() {
     zones();
 }
 
-fn zones() -> &'static HashMap<String, DYNAMIC_TIME_ZONE_INFORMATION> {
-    static ZONES: OnceLock<HashMap<String, DYNAMIC_TIME_ZONE_INFORMATION>> = OnceLock::new();
+fn zones() -> &'static Map<DYNAMIC_TIME_ZONE_INFORMATION> {
+    static ZONES: OnceLock<Map<DYNAMIC_TIME_ZONE_INFORMATION>> = OnceLock::new();
     ZONES.get_or_init(|| {
-        let mut map = HashMap::new();
+        let mut map = Map::default();
         for i in 0.. {
             let mut z = DYNAMIC_TIME_ZONE_INFORMATION::default();
             if unsafe { EnumDynamicTimeZoneInformation(i, &mut z) } != 0 {
                 break;
             }
-            map.insert(from_wide(&z.TimeZoneKeyName), z);
+            map.insert(&from_wide(&z.TimeZoneKeyName), z);
         }
         map
     })

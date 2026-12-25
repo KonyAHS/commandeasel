@@ -2,31 +2,54 @@ use super::files;
 use crate::core::item::{Icon, Item, Task, Tone, rank};
 use crate::core::provider::{Provider, Query};
 use crate::platform::{self, shell};
-use std::collections::HashMap;
+use std::path::PathBuf;
 use std::sync::{Arc, OnceLock, RwLock};
 
 /// Paths and command lines, like the Run dialog.
 #[derive(Default)]
 pub struct Run {
-    /// Lower-case name without extension -> full path, for everything on PATH.
-    programs: Arc<RwLock<HashMap<String, String>>>,
+    programs: Arc<RwLock<Programs>>,
     scan: OnceLock<()>,
 }
 
-fn scan_path() -> HashMap<String, String> {
-    let mut map = HashMap::new();
-    for dir in std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default()) {
-        for e in std::fs::read_dir(&dir).into_iter().flatten().flatten() {
+/// Everything on PATH that can be run.
+#[derive(Default)]
+struct Programs {
+    folders: Vec<PathBuf>,
+    /// File name and the folder it is in, sorted by `stem`.
+    files: Vec<(Box<str>, u16)>,
+}
+
+/// Lower-case name without extension.
+fn stem(name: &str) -> String {
+    name.rsplit_once('.').map_or(name, |n| n.0).to_lowercase()
+}
+
+impl Programs {
+    fn find(&self, key: &str) -> Option<String> {
+        let n = self.files.binary_search_by(|f| stem(&f.0).as_str().cmp(key)).ok()?;
+        let (name, folder) = &self.files[n];
+        Some(self.folders[*folder as usize].join(&**name).to_string_lossy().into_owned())
+    }
+}
+
+fn scan_path() -> Programs {
+    let folders: Vec<PathBuf> = std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default()).collect();
+    let mut files = Vec::new();
+    for (n, dir) in folders.iter().enumerate() {
+        for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
             let p = e.path();
             let ext = p.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
-            if ["exe", "cmd", "bat", "msc", "cpl"].contains(&ext.as_str())
-                && let Some(stem) = p.file_stem()
-            {
-                map.entry(stem.to_string_lossy().to_lowercase()).or_insert_with(|| p.to_string_lossy().into_owned());
+            if ["exe", "cmd", "bat", "msc", "cpl"].contains(&ext.as_str()) {
+                files.push((e.file_name().to_string_lossy().into(), n as u16));
             }
         }
     }
-    map
+    // Of the same name, the first folder on PATH wins.
+    files.sort_by_cached_key(|f: &(Box<str>, u16)| stem(&f.0));
+    files.dedup_by(|b, a| stem(&a.0) == stem(&b.0));
+    files.shrink_to_fit();
+    Programs { folders, files }
 }
 
 fn as_path(text: &str) -> Option<String> {
@@ -75,7 +98,9 @@ impl Provider for Run {
         let key = head.to_lowercase();
         let key = key.strip_suffix(".exe").unwrap_or(&key);
         let programs = self.programs.read().unwrap();
-        let Some(path) = programs.get(key) else { return };
+        let Some(path) = &programs.find(key) else {
+            return;
+        };
         let line = q.text.clone();
         let go = |verb: Option<&'static str>| {
             let (path, args) = (path.clone(), args.to_string());
@@ -108,6 +133,13 @@ impl Provider for Run {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn programs() {
+        let p = scan_path();
+        let cmd = p.find("cmd").unwrap().to_lowercase();
+        assert!(cmd.ends_with(r"\cmd.exe"), "{cmd}");
+        assert_eq!(p.find("no such program"), None);
+    }
     #[test]
     fn paths() {
         assert_eq!(as_path("c:/Windows").as_deref(), Some("c:\\Windows"));

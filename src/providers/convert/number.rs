@@ -1,15 +1,12 @@
 //! Reading and writing numbers.
 
 use super::calc;
+use crate::platform::float;
 
 /// Rounds on the shortest decimal representation (so 2.675 becomes 2.68) and
 /// returns plain digits with exactly `dec` decimals.
 fn fixed(v: f64, dec: usize) -> String {
-    let sci = format!("{:.14e}", v.abs());
-    let (mantissa, exp) = sci.split_once('e').unwrap();
-    let exp: i32 = exp.parse().unwrap();
-    let mut digits: Vec<u8> = mantissa.bytes().filter(u8::is_ascii_digit).map(|b| b - b'0').collect();
-    let mut point = exp + 1;
+    let (mut digits, mut point) = float::digits(v, 15);
     if point < 0 {
         let pad = (-point) as usize;
         digits.splice(0..0, std::iter::repeat_n(0, pad));
@@ -80,10 +77,15 @@ pub fn two(v: f64) -> String {
     group(&fixed(v, 2))
 }
 pub fn scientific(v: f64, dec: usize) -> String {
-    let s = format!("{v:.dec$e}");
-    let (m, e) = s.split_once('e').unwrap();
-    let e = if e.starts_with('-') { e.to_string() } else { format!("+{e}") };
-    format!("{}E{e}", trim(m.to_string()))
+    let (digits, point) = float::digits(v, dec + 1);
+    let mut m = String::from(if v < 0.0 { "-" } else { "" });
+    for (n, d) in digits.iter().enumerate() {
+        if n == 1 {
+            m.push('.');
+        }
+        m.push((d + b'0') as char);
+    }
+    format!("{}E{:+}", trim(m), point - 1)
 }
 /// Decimals needed to show `sig` significant digits.
 pub fn decimals(v: f64, sig: i32) -> usize {
@@ -116,7 +118,7 @@ pub fn parse(s: &str) -> Option<f64> {
             return None;
         }
     };
-    clean.parse().ok().filter(|v: &f64| v.is_finite())
+    float::parse(&clean).filter(|v| v.is_finite())
 }
 
 /// Splits a leading amount off `s`: a plain number or a bit of arithmetic
@@ -163,6 +165,8 @@ mod tests {
         assert_eq!(two(0.05), "0.05");
         assert_eq!(grouped(1e6, 2), "1,000,000");
         assert_eq!(scientific(1.5e-7, 4), "1.5E-7");
+        assert_eq!(scientific(-2e20, 4), "-2E+20");
+        assert_eq!(scientific(0.0, 4), "0E+0");
     }
     #[test]
     fn reading() {

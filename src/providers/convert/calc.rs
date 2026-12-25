@@ -2,6 +2,7 @@
 
 use super::number::{decimals, grouped, parse, scientific, two};
 use super::{Answer, Kind, Reply};
+use crate::platform::float;
 
 struct Parser {
     s: Vec<char>,
@@ -223,18 +224,14 @@ pub fn convert(q: &str) -> Option<Reply> {
     }
     // Hide binary noise such as 0.1 + 0.2.
     let a = raw.abs();
-    let v = if a == 0.0 || !(1e-9..1e15).contains(&a) {
-        raw
-    } else {
-        format!("{raw:.*}", decimals(raw, 13)).parse().unwrap_or(raw)
-    };
+    let v = if a == 0.0 || !(1e-9..1e15).contains(&a) { raw } else { float::round(raw, decimals(raw, 13)) };
     let a = v.abs();
     let out = format(v);
     let mut answers = vec![Answer::new(out.clone(), format!("{text} = {out}"))];
     if a > 0.0 && a < 1.0 && text.contains(['/', '÷']) {
         answers.push(Answer::new(format!("{}%", grouped(v * 100.0, 4)), "as a percentage"));
     }
-    if a >= 0.01 && two(v).parse::<f64>().ok() != Some(v) && (v * 100.0).fract() != 0.0 {
+    if a >= 0.01 && float::parse(&two(v)) != Some(v) && (v * 100.0).fract() != 0.0 {
         answers.push(Answer::new(format!("≈ {}", two(v)), "rounded to 2 decimals").copying(two(v)));
     }
     let scale = match a {

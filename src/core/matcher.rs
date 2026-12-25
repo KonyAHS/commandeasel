@@ -8,6 +8,13 @@ pub struct Hay {
     chars: Vec<char>,
     /// Indices at which a word starts.
     starts: Vec<u16>,
+    letters: u64,
+}
+
+/// One bit for every character that occurs, to rule out most texts at a glance. Some
+/// characters share a bit, so this only ever tells what is missing.
+fn letters(chars: &[char]) -> u64 {
+    chars.iter().fold(0, |bits, c| bits | 1 << (*c as u32 % 64))
 }
 
 fn fold(c: char) -> char {
@@ -41,18 +48,22 @@ impl Hay {
             chars.push(fold(c));
             prev = c;
         }
-        Self { chars, starts }
+        let letters = letters(&chars);
+        Self { chars, starts, letters }
     }
 
     fn at(&self, i: usize, needle: &[char]) -> bool {
-        self.chars.len() >= i + needle.len() && self.chars[i..i + needle.len()] == *needle
+        // Mostly the first character tells already, without a call to compare the rest.
+        self.chars.len() >= i + needle.len()
+            && needle.first().is_none_or(|c| self.chars[i] == *c)
+            && self.chars[i..i + needle.len()] == *needle
     }
 
     fn find(&self, needle: &[char]) -> Option<usize> {
         if needle.is_empty() || needle.len() > self.chars.len() {
             return None;
         }
-        self.chars.windows(needle.len()).position(|w| w == needle)
+        (0..=self.chars.len() - needle.len()).find(|i| self.at(*i, needle))
     }
 
     fn word(&self, start: usize) -> &[char] {
@@ -62,18 +73,29 @@ impl Hay {
 }
 
 pub struct Needle {
-    all: Vec<char>,
-    tokens: Vec<Vec<char>>,
+    all: Token,
+    tokens: Vec<Token>,
+}
+
+struct Token {
+    chars: Vec<char>,
+    letters: u64,
+}
+
+impl Token {
+    fn new(chars: Vec<char>) -> Self {
+        Self { letters: letters(&chars), chars }
+    }
 }
 
 impl Needle {
     pub fn new(query: &str) -> Self {
         let tokens: Vec<Vec<char>> = query.split_whitespace().map(|t| t.chars().map(fold).collect()).collect();
-        Self { all: tokens.join(&' '), tokens }
+        Self { all: Token::new(tokens.join(&' ')), tokens: tokens.into_iter().map(Token::new).collect() }
     }
 
     pub fn is_empty(&self) -> bool {
-        self.all.is_empty()
+        self.all.chars.is_empty()
     }
 
     /// 0..=1000, `None` when it does not match.
@@ -118,12 +140,10 @@ impl Needle {
             hay.starts.iter().map(|s| *s as usize).find(|s| hay.at(*s, t)).or_else(|| if t.len() > 1 { hay.find(t) } else { None })
         };
         let mut out = Vec::new();
-        let mut add = |t: &[char]| {
-            find(t).map(|i| out.push((wide[i], wide[i + t.len()] - wide[i]))).is_some()
-        };
-        if !add(&self.all) {
+        let mut add = |t: &[char]| find(t).map(|i| out.push((wide[i], wide[i + t.len()] - wide[i]))).is_some();
+        if !add(&self.all.chars) {
             for t in &self.tokens {
-                add(t);
+                add(&t.chars);
             }
         }
         out
@@ -135,7 +155,13 @@ fn coverage(q: &[char], hay: &Hay) -> i32 {
     (q.len() * 60 / hay.chars.len().max(1)).min(60) as i32
 }
 
-fn phrase(q: &[char], hay: &Hay) -> Option<i32> {
+fn phrase(q: &Token, hay: &Hay) -> Option<i32> {
+    // Every letter the text lacks is a typo, and more than two are never forgiven.
+    let missing = (q.letters & !hay.letters).count_ones();
+    let q = &q.chars[..];
+    if missing > if q.len() >= 5 { 2 } else { 0 } {
+        return None;
+    }
     if hay.chars == q {
         return Some(1000);
     }
