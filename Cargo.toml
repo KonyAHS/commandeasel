@@ -1,6 +1,6 @@
 [package]
 name = "commandeasel"
-version = "0.2.0"
+version = "0.3.0"
 edition = "2024"
 description = "A native, prefix-free command palette for Windows"
 repository = "https://github.com/KonyAHS/commandeasel"
@@ -17,6 +17,10 @@ features = [
   "ApplicationModel_DataTransfer",
   "Data_Xml_Dom",
   "Foundation_Collections",
+  "Globalization",
+  "Graphics_Imaging",
+  "Media_Ocr",
+  "Storage_Streams",
   "UI_Notifications",
   "Win32_Foundation",
   "Win32_Globalization",

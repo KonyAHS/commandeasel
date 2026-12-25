@@ -123,6 +123,7 @@ pub fn installed_apps() -> windows::core::Result<Vec<App>> {
 }
 
 /// Premultiplied BGRA, top-down.
+#[derive(PartialEq, Debug)]
 pub struct Pixels {
     pub width: u32,
     pub height: u32,

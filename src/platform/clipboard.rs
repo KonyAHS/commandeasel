@@ -1,9 +1,11 @@
 use super::wide;
-use windows::ApplicationModel::DataTransfer::{Clipboard, ClipboardHistoryItem, StandardDataFormats};
+use windows::ApplicationModel::DataTransfer::{Clipboard, ClipboardHistoryItem, DataPackageView, StandardDataFormats};
+use windows::Storage::Streams::IRandomAccessStream;
 use windows::Win32::Foundation::{GlobalFree, HANDLE};
 use windows::Win32::System::DataExchange::*;
 use windows::Win32::System::Memory::*;
 use windows::Win32::System::Ole::CF_UNICODETEXT;
+use windows::core::{Interface, Result};
 
 pub fn copy(text: &str) -> bool {
     let data = wide(text);
@@ -44,7 +46,17 @@ pub struct Clip {
     pub id: String,
     /// `None` for images and other non-text content.
     pub text: Option<String>,
-    pub image: bool,
+    pub image: Option<Image>,
+}
+
+/// A copied picture. Like the history itself, it opens only while the palette has focus.
+#[derive(Clone)]
+pub struct Image(DataPackageView);
+
+impl Image {
+    pub fn open(&self) -> Result<IRandomAccessStream> {
+        self.0.GetBitmapAsync()?.join()?.OpenReadAsync()?.join()?.cast()
+    }
 }
 
 pub enum ClipHistory {
@@ -52,7 +64,7 @@ pub enum ClipHistory {
     Items(Vec<Clip>),
 }
 
-fn items() -> windows::core::Result<Vec<ClipboardHistoryItem>> {
+fn items() -> Result<Vec<ClipboardHistoryItem>> {
     Ok(Clipboard::GetHistoryItemsAsync()?.join()?.Items()?.into_iter().collect())
 }
 
@@ -61,14 +73,14 @@ pub fn history() -> ClipHistory {
     if !Clipboard::IsHistoryEnabled().unwrap_or(false) {
         return ClipHistory::Off;
     }
-    let read = |i: ClipboardHistoryItem| -> windows::core::Result<Clip> {
+    let read = |i: ClipboardHistoryItem| -> Result<Clip> {
         let content = i.Content()?;
         let text = if content.Contains(&StandardDataFormats::Text()?)? {
             Some(content.GetTextAsync()?.join()?.to_string())
         } else {
             None
         };
-        let image = content.Contains(&StandardDataFormats::Bitmap()?)?;
+        let image = content.Contains(&StandardDataFormats::Bitmap()?)?.then(|| Image(content));
         Ok(Clip { id: i.Id()?.to_string(), text, image })
     };
     ClipHistory::Items(items().unwrap_or_default().into_iter().filter_map(|i| read(i).ok()).collect())

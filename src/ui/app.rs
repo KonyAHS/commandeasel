@@ -15,7 +15,7 @@ use crate::core::item::{Item, Outcome, Run};
 use crate::core::provider::Query;
 use crate::platform::shell::{self, WM_LAUNCHED};
 use crate::platform::update::{self, WM_UPDATED};
-use crate::platform::{self, WM_INVALIDATED, from_wide, time, wide};
+use crate::platform::{self, WM_INVALIDATED, WM_STALE, from_wide, time, wide};
 use crate::providers;
 use std::cell::{Cell, OnceCell, RefCell};
 use std::sync::Arc;
@@ -510,18 +510,18 @@ impl App {
 
     fn search(&self) {
         let items = self.engine.borrow_mut().search(&self.query.borrow(), self.scope.get());
-        self.present(items);
+        self.present(items, false);
     }
 
     /// Same query, fresher data.
     fn update(&self) {
         if self.visible.get() && !self.launching.get() {
             let items = self.engine.borrow().current(&self.query.borrow(), self.scope.get());
-            self.present(items);
+            self.present(items, true);
         }
     }
 
-    fn present(&self, items: Vec<Item>) {
+    fn present(&self, items: Vec<Item>, same_query: bool) {
         let keep = (self.moved.get() || self.pane.get().is_some() || self.confirming.get())
             .then(|| self.items.borrow().get(self.selected.get()).map(|i| i.id.clone()))
             .flatten()
@@ -532,13 +532,15 @@ impl App {
             self.confirming.set(false);
         }
         let selected = keep.unwrap_or(0);
+        // Fresher data must not undo scrolling with the wheel.
+        let stay = keep.is_some() || same_query && self.selected.get() == selected;
         self.selected.set(selected);
         // Whatever moved, the pane must not point past its tasks.
         if let Some(p) = self.pane.get() {
             self.pane.set(Some(p.min(items[selected].tasks.len().saturating_sub(1))));
         }
         self.glide.set(None);
-        self.scroll.set(if keep.is_some() {
+        self.scroll.set(if stay {
             self.scroll.get().min(view::max_scroll(&items))
         } else {
             0.0
@@ -893,6 +895,11 @@ fn on_message(a: &App, msg: u32, w: WPARAM, l: LPARAM) -> Option<LRESULT> {
         },
         WM_CLOSE => a.hide(),
         WM_INVALIDATED => a.update(),
+        WM_STALE => {
+            if a.visible.get() && !a.launching.get() {
+                a.engine.borrow().ask_again(&a.query.borrow(), a.scope.get());
+            }
+        }
         WM_ICON => a.redraw(),
         WM_LAUNCHED => {
             if a.launching.get() {

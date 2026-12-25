@@ -27,7 +27,7 @@ pub fn all() -> Vec<Arc<dyn Provider>> {
         Arc::new(system::System::default()),
         Arc::new(clock::Clock),
         Arc::new(run::Run::default()),
-        Arc::new(clips::Clips),
+        Arc::new(clips::Clips::default()),
         Arc::new(files::Files),
         Arc::new(web::Web),
     ]

@@ -3,7 +3,7 @@
 
 use super::gfx::{Align, Canvas, Font, Kit, Rect};
 use super::theme::{self, Theme, rgb, rgba};
-use crate::core::item::{Item, Task};
+use crate::core::item::{Icon, Item, Task};
 use crate::core::matcher::Needle;
 use crate::core::provider::Query;
 
@@ -263,6 +263,15 @@ fn pane(c: &Canvas, s: &State, t: &Theme) {
     c.hairline(Rect::new(r.x + 14.0, r.y + 104.0, PANE - 28.0, 1.0), t.accent);
     for (i, task) in item.tasks.iter().enumerate() {
         task_row(c, s, t, i, task);
+    }
+    if let Icon::Picture(p) = &item.icon {
+        let top = task_rect(item.tasks.len()).y + 12.0;
+        let room = Rect::new(r.x + 12.0, top, PANE - 24.0, r.bottom() - 12.0 - top);
+        let at = Canvas::preview_rect(p, room);
+        // Something behind it, for pictures with transparent parts.
+        c.fill(at, 6.0, rgba(0xffffff, if t.night { 0.10 } else { 0.55 }));
+        c.preview(p, at);
+        c.stroke(at, 6.0, rgba(t.pane_text, 0.25), 1.0);
     }
 }
 

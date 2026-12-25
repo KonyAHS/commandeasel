@@ -4,6 +4,7 @@ pub mod clipboard;
 pub mod everything;
 pub mod http;
 pub mod layout;
+pub mod picture;
 pub mod registry;
 pub mod shell;
 pub mod time;
@@ -23,6 +24,9 @@ use windows::core::{PCWSTR, PWSTR};
 /// Posted when a provider has something new for the current query.
 pub const WM_INVALIDATED: u32 = WM_APP + 1;
 
+/// Posted when a background provider would answer the current query better now.
+pub const WM_STALE: u32 = WM_APP + 8;
+
 static WINDOW: AtomicIsize = AtomicIsize::new(0);
 
 pub fn set_window(hwnd: HWND) {
@@ -38,6 +42,11 @@ pub fn post(msg: u32, w: usize, l: isize) -> bool {
 /// Tells the palette that cached provider data changed. Any thread may call it.
 pub fn invalidate() {
     post(WM_INVALIDATED, 0, 0);
+}
+
+/// Has the current query put to the background providers again. Any thread may call it.
+pub fn ask_again() {
+    post(WM_STALE, 0, 0);
 }
 
 pub fn init_thread() {

@@ -76,8 +76,13 @@ impl Session {
 
     fn search(&mut self, q: &str, scope: Option<&str>) -> Vec<Item> {
         self.engine.search(q, scope);
-        while let Ok(b) = self.batches.recv_timeout(Duration::from_millis(400)) {
-            self.engine.accept(b);
+        // When browsing, answers can still improve (pictures being read), and
+        // there is no window here that would be told.
+        for _ in 0..if scope.is_some() { 12 } else { 1 } {
+            while let Ok(b) = self.batches.recv_timeout(Duration::from_millis(400)) {
+                self.engine.accept(b);
+            }
+            self.engine.ask_again(q, scope);
         }
         self.engine.current(q, scope)
     }

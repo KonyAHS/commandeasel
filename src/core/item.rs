@@ -1,3 +1,4 @@
+use crate::platform::shell::Pixels;
 use std::borrow::Cow;
 use std::sync::Arc;
 
@@ -19,6 +20,16 @@ pub enum Icon {
     Glyph(char, Tone),
     /// Whatever Explorer shows for this parsing name (a path, `shell:AppsFolder\...`).
     Shell(String),
+    /// The item is a picture: small in the list, larger in the pane.
+    Picture(Arc<Picture>),
+}
+
+#[derive(PartialEq, Debug)]
+pub struct Picture {
+    /// Different for every picture; what was drawn once is found again by it.
+    pub id: String,
+    pub tile: Pixels,
+    pub preview: Pixels,
 }
 
 /// What the palette does after a task ran on the UI thread.

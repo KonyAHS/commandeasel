@@ -1,8 +1,9 @@
 //! A small painter over Direct2D/DirectWrite. All coordinates are DIPs.
 
 use super::theme::{Color, Stops, rgb};
-use crate::core::item::Icon;
-use crate::platform::{self, shell};
+use crate::core::item::{Icon, Picture};
+use crate::platform::shell::{self, Pixels};
+use crate::platform;
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::sync::{Arc, Condvar, Mutex};
@@ -12,7 +13,7 @@ use windows::Win32::Graphics::DirectWrite::*;
 use windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT_B8G8R8A8_UNORM;
 use windows::Win32::UI::WindowsAndMessaging::WM_APP;
 use windows::core::{Interface, Result, w};
-use windows_numerics::Vector2;
+use windows_numerics::{Matrix3x2, Vector2};
 
 /// Posted when a shell icon finished loading.
 pub const WM_ICON: u32 = WM_APP + 3;
@@ -158,6 +159,9 @@ pub fn software_target() -> D2D1_RENDER_TARGET_PROPERTIES {
     }
 }
 
+/// How the keys of picture bitmaps start.
+const PICTURE: &str = "picture|";
+
 /// Resources bound to one render target.
 pub struct Painter {
     pub target: ID2D1RenderTarget,
@@ -178,10 +182,12 @@ impl Painter {
         Ok(Self { target, solid, gradients: RefCell::default(), bitmaps: RefCell::default() })
     }
 
-    /// Drops icons once there are too many to be worth keeping.
+    /// Drops pictures, and icons once there are too many to be worth keeping.
     pub fn trim(&self) {
-        if self.bitmaps.borrow().len() > 300 {
-            self.bitmaps.borrow_mut().clear();
+        let mut bitmaps = self.bitmaps.borrow_mut();
+        bitmaps.retain(|key, _| !key.starts_with(PICTURE));
+        if bitmaps.len() > 300 {
+            bitmaps.clear();
         }
     }
 
@@ -350,6 +356,11 @@ impl Canvas<'_> {
                     self.fill(r.inset(3.0, 3.0), 6.0, super::theme::rgba(0x8899bb, 0.18));
                 }
             }
+            Icon::Picture(p) => {
+                self.picture("tile", p, &p.tile, r, r.w * 0.24);
+                // Dark pictures would melt into the night theme.
+                self.stroke(r, r.w * 0.24, super::theme::rgba(0x8899bb, 0.45), 1.0);
+            }
         }
     }
 
@@ -359,19 +370,59 @@ impl Canvas<'_> {
             return b.clone();
         }
         let loaded = self.kit.icons.get(&key, name, px)?;
-        let bitmap = loaded.and_then(|p| {
-            let format =
-                D2D1_PIXEL_FORMAT { format: DXGI_FORMAT_B8G8R8A8_UNORM, alphaMode: D2D1_ALPHA_MODE_PREMULTIPLIED };
-            let props = D2D1_BITMAP_PROPERTIES {
-                pixelFormat: format,
-                dpiX: 96.0 * self.scale,
-                dpiY: 96.0 * self.scale,
-            };
-            let size = D2D_SIZE_U { width: p.width, height: p.height };
-            unsafe { self.p.target.CreateBitmap(size, Some(p.data.as_ptr() as _), p.width * 4, &props) }.ok()
-        });
+        let bitmap = loaded.and_then(|p| self.upload(&p));
         self.p.bitmaps.borrow_mut().insert(key, bitmap.clone());
         bitmap
+    }
+
+    fn upload(&self, p: &Pixels) -> Option<ID2D1Bitmap> {
+        let format =
+            D2D1_PIXEL_FORMAT { format: DXGI_FORMAT_B8G8R8A8_UNORM, alphaMode: D2D1_ALPHA_MODE_PREMULTIPLIED };
+        let props = D2D1_BITMAP_PROPERTIES {
+            pixelFormat: format,
+            dpiX: 96.0 * self.scale,
+            dpiY: 96.0 * self.scale,
+        };
+        let size = D2D_SIZE_U { width: p.width, height: p.height };
+        unsafe { self.p.target.CreateBitmap(size, Some(p.data.as_ptr() as _), p.width * 4, &props) }.ok()
+    }
+
+    /// The largest place in the top centre of `r` for a preview, not enlarged.
+    pub fn preview_rect(p: &Picture, r: Rect) -> Rect {
+        let (w, h) = (p.preview.width as f32, p.preview.height as f32);
+        let k = (r.w / w).min(r.h / h).min(1.0);
+        Rect::new(r.x + (r.w - w * k) / 2.0, r.y, w * k, h * k)
+    }
+
+    pub fn preview(&self, p: &Picture, r: Rect) {
+        self.picture("preview", p, &p.preview, r, 6.0);
+    }
+
+    fn picture(&self, size: &str, p: &Picture, pixels: &Pixels, r: Rect, radius: f32) {
+        let key = format!("{PICTURE}{size}|{}", p.id);
+        let known = self.p.bitmaps.borrow().get(&key).cloned();
+        let Some(b) = known.unwrap_or_else(|| {
+            let b = self.upload(pixels);
+            self.p.bitmaps.borrow_mut().insert(key, b.clone());
+            b
+        }) else {
+            return;
+        };
+        unsafe {
+            let s = b.GetSize();
+            let look = D2D1_BITMAP_BRUSH_PROPERTIES {
+                extendModeX: D2D1_EXTEND_MODE_CLAMP,
+                extendModeY: D2D1_EXTEND_MODE_CLAMP,
+                interpolationMode: D2D1_BITMAP_INTERPOLATION_MODE_LINEAR,
+            };
+            let place = D2D1_BRUSH_PROPERTIES {
+                opacity: 1.0,
+                transform: Matrix3x2 { M11: r.w / s.width, M22: r.h / s.height, M31: r.x, M32: r.y, ..Default::default() },
+            };
+            if let Ok(brush) = self.p.target.CreateBitmapBrush(&b, Some(&look), Some(&place)) {
+                self.p.target.FillRoundedRectangle(&round(r, radius), &brush);
+            }
+        }
     }
 
     /// The easel: a framed picture of rolling hills on three legs.

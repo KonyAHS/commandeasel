@@ -144,6 +144,21 @@ impl Engine {
         self.collect(&readings, scope)
     }
 
+    /// Puts the same query to the background providers once more. What they
+    /// answered before stays until then.
+    pub fn ask_again(&self, raw: &str, scope: Option<&str>) {
+        let readings = Query::readings(raw, scope.is_some());
+        if scope.is_none() && readings[0].is_empty() {
+            return;
+        }
+        for s in self.slots.iter().filter(|s| scope.is_none_or(|id| id == s.provider.id())) {
+            if let Some(mailbox) = &s.mailbox {
+                *mailbox.request.lock().unwrap() = Some((self.generation, readings.clone()));
+                mailbox.signal.notify_one();
+            }
+        }
+    }
+
     /// Stores a background batch. False if it answers an outdated query.
     pub fn accept(&mut self, batch: Batch) -> bool {
         if batch.generation != self.generation {

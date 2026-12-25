@@ -12,7 +12,7 @@ A fast, native command palette for Windows. Press **Alt+Space** and type; there 
 | `150 + 15%` | Calculator |
 | `5 min pasta`, `timers` | Timers that ring even if CommandEasel is closed |
 | `code`, `report.pdf`, `C:\Windows` | Apps, open windows, files (needs [Everything](https://voidtools.com) running), paths |
-| `clipboard` | Clipboard history; Enter pastes |
+| `clipboard` | Clipboard history with picture previews; also finds text inside pictures. Enter pastes |
 | `ping 8.8.8.8` | Runs a command |
 | `lock`, `restart` | System commands; the drastic ones ask first |
 | `يهسؤخقي` | Discord: typing with the wrong keyboard language still works, for any layout Windows has installed |
@@ -34,6 +34,9 @@ If another program holds Alt+Space (PowerToys, for example), Ctrl+Alt+Space work
 Type `commandeasel` in the palette for its settings, updates, starting with Windows, and quitting.
 Settings are in `%APPDATA%\CommandEasel\config.toml` and apply the next time the palette opens.
 Currency and time zone follow Windows unless you set them there.
+
+Text in copied pictures is read on your PC by the recogniser built into Windows, in every language that has its
+optional OCR feature installed. It starts when you open the clipboard history, and nothing it finds is saved.
 
 New versions install themselves from the GitHub releases. Set `auto_update = false` to turn that off.
 
