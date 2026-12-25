@@ -1,13 +1,13 @@
 use crate::core::item::{Icon, Item, Outcome, Task, Tone, rank};
 use crate::core::matcher::{Hay, Needle};
 use crate::core::provider::{Provider, Query, Scope};
-use crate::platform::{self, from_wide};
+use crate::platform::{self, from_wide, program};
 use std::sync::{Arc, RwLock};
-use windows::Win32::Foundation::{CloseHandle, HWND, LPARAM, WPARAM};
+use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
 use windows::Win32::Graphics::Dwm::{DWMWA_CLOAKED, DwmGetWindowAttribute};
-use windows::Win32::System::Threading::*;
+use windows::Win32::System::Threading::GetCurrentProcessId;
 use windows::Win32::UI::WindowsAndMessaging::*;
-use windows::core::{BOOL, PWSTR};
+use windows::core::BOOL;
 
 struct Entry {
     hwnd: isize,
@@ -22,20 +22,6 @@ struct Entry {
 #[derive(Default)]
 pub struct Windows {
     open: Arc<RwLock<Vec<Entry>>>,
-}
-
-fn program(hwnd: HWND) -> Option<(u32, String)> {
-    unsafe {
-        let mut pid = 0;
-        GetWindowThreadProcessId(hwnd, Some(&mut pid));
-        let p = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?;
-        let mut buf = [0u16; 1024];
-        let mut n = buf.len() as u32;
-        let ok = QueryFullProcessImageNameW(p, PROCESS_NAME_WIN32, PWSTR(buf.as_mut_ptr()), &mut n);
-        let _ = CloseHandle(p);
-        ok.ok()?;
-        Some((pid, from_wide(&buf)))
-    }
 }
 
 unsafe extern "system" fn visit(hwnd: HWND, l: LPARAM) -> BOOL {

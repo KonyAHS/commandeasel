@@ -39,6 +39,17 @@ fn server() -> Option<HWND> {
     unsafe { FindWindowW(w!("EVERYTHING_TASKBAR_NOTIFICATION"), PCWSTR::null()) }.ok()
 }
 
+/// Everything's own executable, while it runs.
+pub fn program() -> Option<String> {
+    super::program(server()?).map(|(_, exe)| exe)
+}
+
+/// Command line that opens Everything's window with this search in it.
+pub fn arguments(query: &str) -> String {
+    // Its parser wants literal quotes tripled.
+    format!("-s \"{}\"", query.replace('"', "\"\"\""))
+}
+
 /// Blocks until Everything answered (at most a second).
 pub fn search(query: &str, max: u32) -> Vec<Hit> {
     let (Some(server), Some(window)) = (server(), reply_window()) else { return Vec::new() };

@@ -5,9 +5,12 @@ use crate::core::matcher::{Hay, Needle};
 use crate::core::provider::{Provider, Query, Scope, Speed};
 use crate::platform::everything::{self, Hit};
 use crate::platform::{clipboard, shell, time};
+use std::collections::HashSet;
 use std::path::Path;
 
 const LIMIT: usize = 24;
+/// Leaves room for the documents below the programs.
+const MAX_PROGRAMS: usize = LIMIT / 2;
 
 /// File search through Everything.
 pub struct Files;
@@ -72,12 +75,30 @@ fn place_score(path: &str) -> i32 {
     base + hidden + shortcut - depth * 3
 }
 
-fn build(h: Hit, needle: &Needle, now: i64) -> Item {
+/// Puts programs above all other files, without lifting them over apps and settings
+/// that fit better: the other files move down instead.
+fn arrange(mut programs: Vec<Item>, mut rest: Vec<Item>, limit: usize) -> Vec<Item> {
+    programs.sort_by_key(|i| -i.score);
+    programs.truncate(MAX_PROGRAMS);
+    rest.sort_by_key(|i| -i.score);
+    if let Some(last) = programs.last() {
+        let cap = last.score - 1;
+        rest.iter_mut().for_each(|i| i.score = i.score.min(cap));
+    }
+    programs.append(&mut rest);
+    programs.truncate(limit);
+    programs
+}
+
+/// The item, and whether it is a program whose name fits the query.
+fn build(h: Hit, needle: &Needle, now: i64) -> (Item, bool) {
     let p = Path::new(&h.path);
     let name = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
     let stem = p.file_stem().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
     // No match on the name means it matched the path or an Everything operator.
-    let fit = needle.score(&Hay::new(&name)).max(needle.score(&Hay::new(&stem)).map(|s| s - 5)).unwrap_or(300);
+    let named = needle.score(&Hay::new(&name)).max(needle.score(&Hay::new(&stem)).map(|s| s - 5));
+    let fit = named.unwrap_or(300);
+    let program = !h.folder && named.is_some_and(|s| s >= 440) && name.to_lowercase().ends_with(".exe");
     let days = (now - h.modified).max(0) / 86_400;
     let recent = match days {
         0..=1 => 60,
@@ -89,8 +110,14 @@ fn build(h: Hit, needle: &Needle, now: i64) -> Item {
     let dir = p.parent().map(|d| d.to_string_lossy().into_owned()).unwrap_or_default();
     let date = time::short_date(time::Zone::local().from_utc(h.modified.div_euclid(60)));
     let subtitle = if h.folder { dir } else { format!("{dir}  ·  {}  ·  {date}", size(h.size)) };
-    let score = fit + rank::FILE + recent + place_score(&h.path) + if h.folder { 25 } else { 0 };
-    item(&h.path, h.folder, subtitle).score(score.max(rank::LAST_RESORT + 1))
+    let score = fit + rank::FILE
+        + if program {
+            // Programs live in "noisy" folders, so the place says less about them.
+            120 + recent / 2 + place_score(&h.path) / 4
+        } else {
+            recent + place_score(&h.path) + if h.folder { 25 } else { 0 }
+        };
+    (item(&h.path, h.folder, subtitle).score(score.max(rank::LAST_RESORT + 2)), program)
 }
 
 impl Provider for Files {
@@ -131,17 +158,42 @@ impl Provider for Files {
         }
         let exclude: String = cfg.files.exclude.iter().map(|e| format!(" !\"{e}\"")).collect();
         let mut hits = everything::search(&format!("<{}>{exclude}", q.text), 80);
-        // The newest 80 matches may miss an older file that starts with the query.
+        // The newest 80 matches may miss programs, and an older file that starts with the query.
+        if hits.len() >= 80 {
+            hits.extend(everything::search(&format!("<{}> ext:exe{exclude}", q.text), 200));
+        }
         if hits.len() >= 80 && !q.text.contains([' ', ':', '*', '|', '"', '<']) {
             hits.extend(everything::search(&format!("startwith:{}{exclude}", q.text), 60));
         }
         let needle = Needle::new(&q.text);
         let t = now() as i64;
-        let mut items: Vec<Item> = hits.into_iter().map(|h| build(h, &needle, t)).collect();
-        items.sort_by_key(|i| -i.score);
-        items.dedup_by(|a, b| a.id == b.id);
-        items.truncate(if q.scoped { LIMIT * 2 } else { LIMIT });
-        out.append(&mut items);
+        let mut seen = HashSet::new();
+        hits.retain(|h| seen.insert(h.path.clone()));
+        let (programs, rest): (Vec<_>, Vec<_>) =
+            hits.into_iter().map(|h| build(h, &needle, t)).partition(|(_, program)| *program);
+        let items = |v: Vec<(Item, bool)>| v.into_iter().map(|(i, _)| i).collect();
+        out.append(&mut arrange(items(programs), items(rest), if q.scoped { LIMIT * 2 } else { LIMIT }));
+    }
+
+    fn last_row(&self, readings: &[Query]) -> Option<Item> {
+        if !config::get().files.enabled {
+            return None;
+        }
+        let exe = everything::program()?;
+        let typed = &readings[0].text;
+        let search = match readings {
+            [one] => one.text.clone(),
+            // It cannot be known here which reading was meant, so look for all of them.
+            many => many.iter().map(|q| format!("<{}>", q.text)).collect::<Vec<_>>().join("|"),
+        };
+        Some(
+            Item::new("files:more", "Show more in Everything", "Search", Icon::Shell(exe.clone()))
+                .subtitle(format!("All files and folders for \u{201c}{typed}\u{201d}"))
+                .ephemeral()
+                .task(Task::detached("Show more", "show", '\u{e721}', move || {
+                    shell::execute(None, &exe, &everything::arguments(&search));
+                })),
+        )
     }
 
     fn resolve(&self, id: &str) -> Option<Item> {
@@ -149,5 +201,37 @@ impl Provider for Files {
         let meta = std::fs::metadata(path).ok()?;
         let dir = Path::new(path).parent().map(|d| d.to_string_lossy().into_owned()).unwrap_or_default();
         Some(item(path, meta.is_dir(), dir))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn hit(path: &str) -> Hit {
+        Hit { path: path.into(), folder: false, size: 1, modified: 0 }
+    }
+
+    #[test]
+    fn programs_come_first() {
+        let needle = Needle::new("report");
+        let score = |p: &str| build(hit(p), &needle, 0).0;
+        let (exe, doc) = (r"C:\Program Files\Some App\bin\CrashReporter.exe", r"C:\Users\me\report.docx");
+        assert!(build(hit(exe), &needle, 0).1);
+        assert!(score(doc).score > score(exe).score);
+        let order = arrange(vec![score(exe)], vec![score(doc)], LIMIT);
+        assert_eq!(order[0].title, "CrashReporter.exe");
+        assert!(order[0].score > order[1].score);
+    }
+    #[test]
+    fn programs_leave_room() {
+        let exe = |n: usize| item(&format!(r"C:\{n}.exe"), false, String::new()).score(500);
+        let rest = vec![item(r"C:\a.txt", false, String::new()).score(900)];
+        let all = arrange((0..50).map(exe).collect(), rest, LIMIT);
+        assert_eq!((all.len(), all[MAX_PROGRAMS].title.as_str()), (MAX_PROGRAMS + 1, "a.txt"));
+    }
+    #[test]
+    fn everything_command_line() {
+        assert_eq!(everything::arguments("a \"b\""), "-s \"a \"\"\"b\"\"\"\"");
     }
 }

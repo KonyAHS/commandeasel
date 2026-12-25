@@ -1,4 +1,5 @@
 use super::item::{Icon, Item};
+use crate::platform::layout;
 
 /// The normalised text the user typed.
 #[derive(Clone, Debug, Default)]
@@ -24,6 +25,12 @@ impl Query {
             .collect();
         let text = text.trim().to_string();
         Self { lower: text.to_lowercase(), text, scoped }
+    }
+    /// The query as typed, then what it says if the wrong keyboard language was on.
+    pub fn readings(raw: &str, scoped: bool) -> Vec<Self> {
+        let typed = Self::new(raw, scoped);
+        let meant: Vec<Self> = layout::readings(&typed.text).iter().map(|r| Self::new(r, scoped)).collect();
+        [typed].into_iter().chain(meant).collect()
     }
     pub fn is_empty(&self) -> bool {
         self.text.is_empty()
@@ -63,6 +70,12 @@ pub trait Provider: Send + Sync {
     /// Makes the provider browsable. An entry for it appears in search
     /// automatically, and `query` is then called with `q.scoped`.
     fn scope(&self) -> Option<Scope> {
+        None
+    }
+
+    /// A row that stays below all results. Called on the UI thread, even for a
+    /// `Background` provider, with every reading of the query.
+    fn last_row(&self, _readings: &[Query]) -> Option<Item> {
         None
     }
 

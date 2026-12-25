@@ -15,8 +15,12 @@ A fast, native command palette for Windows. Press **Alt+Space** and type; there 
 | `clipboard` | Clipboard history; Enter pastes |
 | `ping 8.8.8.8` | Runs a command |
 | `lock`, `restart` | System commands; the drastic ones ask first |
+| `يهسؤخقي` | Discord: typing with the wrong keyboard language still works, for any layout Windows has installed |
 
 **Enter** does the main thing, **Ctrl+Enter** and **Shift+Enter** the second and third, **Tab** shows them all.
+
+**Up** from the first result jumps to the last one, which opens the same search in Everything.
+Among files, programs (`.exe`) come first.
 
 ## Install
 
@@ -62,7 +66,8 @@ impl Provider for Dice {
 ```
 
 Optional methods: `speed` (return `Background` if a query can block), `scope` (makes it browsable),
-`on_summon` (refresh data), `status` (footer text) and `resolve` (lets items appear on the home list).
+`on_summon` (refresh data), `status` (footer text), `last_row` (a row below all results) and `resolve` (lets items
+appear on the home list).
 
 A new settings page is one line in `src/providers/settings_table.rs`.
 

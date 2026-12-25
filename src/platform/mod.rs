@@ -3,6 +3,7 @@
 pub mod clipboard;
 pub mod everything;
 pub mod http;
+pub mod layout;
 pub mod registry;
 pub mod shell;
 pub mod time;
@@ -10,11 +11,14 @@ pub mod toast;
 pub mod update;
 
 use std::sync::atomic::{AtomicIsize, Ordering};
-use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
+use windows::Win32::Foundation::{CloseHandle, HWND, LPARAM, WPARAM};
 use windows::Win32::Globalization::{GetLocaleInfoEx, GetUserDefaultGeoName, LOCALE_SINTLSYMBOL};
 use windows::Win32::System::Com::{COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE, CoInitializeEx};
-use windows::Win32::UI::WindowsAndMessaging::{PostMessageW, WM_APP};
-use windows::core::PCWSTR;
+use windows::Win32::System::Threading::{
+    OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW,
+};
+use windows::Win32::UI::WindowsAndMessaging::{GetWindowThreadProcessId, PostMessageW, WM_APP};
+use windows::core::{PCWSTR, PWSTR};
 
 /// Posted when a provider has something new for the current query.
 pub const WM_INVALIDATED: u32 = WM_APP + 1;
@@ -39,6 +43,21 @@ pub fn invalidate() {
 pub fn init_thread() {
     unsafe {
         let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
+    }
+}
+
+/// Process id and executable behind a window.
+pub fn program(hwnd: HWND) -> Option<(u32, String)> {
+    unsafe {
+        let mut pid = 0;
+        GetWindowThreadProcessId(hwnd, Some(&mut pid));
+        let p = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?;
+        let mut buf = [0u16; 1024];
+        let mut n = buf.len() as u32;
+        let ok = QueryFullProcessImageNameW(p, PROCESS_NAME_WIN32, PWSTR(buf.as_mut_ptr()), &mut n);
+        let _ = CloseHandle(p);
+        ok.ok()?;
+        Some((pid, from_wide(&buf)))
     }
 }
 

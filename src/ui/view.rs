@@ -5,6 +5,7 @@ use super::gfx::{Align, Canvas, Font, Kit, Rect};
 use super::theme::{self, Theme, rgb, rgba};
 use crate::core::item::{Item, Task};
 use crate::core::matcher::Needle;
+use crate::core::provider::Query;
 
 pub const WIDTH: f32 = 800.0;
 pub const HEIGHT: f32 = 512.0;
@@ -152,7 +153,7 @@ fn header(c: &Canvas, s: &State, t: &Theme) {
 fn list(c: &Canvas, s: &State, t: &Theme) {
     let area = Rect::new(0.0, HEADER, WIDTH - PANE, BODY);
     let place = |r: Rect| Rect::new(r.x, r.y + HEADER - s.scroll, r.w, r.h);
-    let needle = Needle::new(s.query);
+    let needles: Vec<Needle> = Query::readings(s.query, false).iter().map(|q| Needle::new(&q.text)).collect();
     c.clip(area, || {
         if s.items.is_empty() {
             let r = Rect::new(0.0, HEADER + BODY / 2.0 - 40.0, area.w, 24.0);
@@ -185,7 +186,7 @@ fn list(c: &Canvas, s: &State, t: &Theme) {
                 if s.hover == Hit::Row(i) && i != s.selected {
                     c.fill(r, 7.0, rgb(t.hover));
                 }
-                line(c, item, r, i == s.selected, &needle, t);
+                line(c, item, r, i == s.selected, &needles, t);
             }
         }
     });
@@ -197,7 +198,7 @@ fn list(c: &Canvas, s: &State, t: &Theme) {
     }
 }
 
-fn line(c: &Canvas, item: &Item, r: Rect, selected: bool, needle: &Needle, t: &Theme) {
+fn line(c: &Canvas, item: &Item, r: Rect, selected: bool, needles: &[Needle], t: &Theme) {
     let white = rgb(0xffffff);
     let (text, dim, mark) =
         if selected { (white, rgba(0xffffff, 0.82), white) } else { (rgb(t.text), rgb(t.dim), rgb(t.mark)) };
@@ -206,7 +207,12 @@ fn line(c: &Canvas, item: &Item, r: Rect, selected: bool, needle: &Needle, t: &T
     let kind = c.kit.measure(item.kind, Font::Small);
     let w = r.right() - x - kind - 26.0;
     // Answers are not matches; marking digits in them would only be noise.
-    let marks = if item.hero.is_some() || needle.is_empty() { Vec::new() } else { needle.highlight(&item.title) };
+    let marks = needles
+        .iter()
+        .filter(|n| item.hero.is_none() && !n.is_empty())
+        .map(|n| n.highlight(&item.title))
+        .find(|m| !m.is_empty())
+        .unwrap_or_default();
     if item.subtitle.is_empty() {
         c.text_marked(&item.title, Font::Title, Rect::new(x, r.y, w, r.h), text, Align::Left, &marks, mark);
     } else {
