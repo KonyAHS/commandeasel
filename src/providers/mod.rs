@@ -13,6 +13,7 @@ pub mod system;
 mod timers;
 mod web;
 mod windows;
+mod words;
 
 use crate::core::provider::Provider;
 use std::sync::Arc;
@@ -28,6 +29,7 @@ pub fn all() -> Vec<Arc<dyn Provider>> {
         Arc::new(clock::Clock),
         Arc::new(run::Run::default()),
         Arc::new(clips::Clips::default()),
+        Arc::new(words::Words::default()),
         Arc::new(files::Files),
         Arc::new(web::Web),
     ]

@@ -16,6 +16,9 @@ auto_update = true
 # {} is replaced by what you typed.
 search_url = "https://www.google.com/search?q={}"
 
+# Show what Japanese words mean. They are looked up on jisho.org.
+dictionary = true
+
 [convert]
 # "auto" follows the Windows region, or name one, such as "EUR".
 currency = "auto"

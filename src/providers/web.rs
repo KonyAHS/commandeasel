@@ -31,7 +31,7 @@ fn address(q: &str) -> Option<String> {
     (clean && known).then(|| format!("https://{q}"))
 }
 
-fn encode(q: &str) -> String {
+pub fn encode(q: &str) -> String {
     q.bytes()
         .map(|b| match b {
             b'a'..=b'z' | b'A'..=b'Z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => (b as char).to_string(),

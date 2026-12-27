@@ -8,6 +8,7 @@
 - [Currency](#currency)
 - [Calculator, lengths and units](#calculator-lengths-and-units)
 - [Time zones](#time-zones)
+- [Japanese dictionary](#japanese-dictionary)
 - [Timers](#timers)
 - [Clipboard history](#clipboard-history)
 - [System commands](#system-commands)
@@ -91,6 +92,14 @@ Type an amount and a currency in any order: `27500 yen`, `¥27500`, `usd 100`, `
 
 Cities, countries, abbreviations and offsets such as `utc+9` are all understood, and daylight saving time is taken into account.
 
+## Japanese dictionary
+
+Type a Japanese word, such as `可愛い`, `食べました` or just `あどけ`, and pause for a moment. The card shows its reading and what it means in English, and words that sound the same are listed below it.
+
+- `Enter` opens the word on [jisho.org](https://jisho.org), `Ctrl+Enter` copies the meaning and `Shift+Enter` copies the word.
+- Looking a word up needs an internet connection and usually takes about a second. Only text of up to 20 characters that is entirely Japanese is sent to jisho.org. Set `dictionary = false` to turn it off.
+- The entries come from [JMdict](https://www.edrdg.org/wiki/index.php/JMdict-EDICT_Dictionary_Project), the free dictionary behind Jisho.
+
 ## Timers
 
 Type a duration, with a label if you like: `5 min`, `1h 30m`, `90s`, `10 min pasta`, `timer 10`. The longest is seven days.
@@ -130,6 +139,7 @@ Type `commandeasel` and open **CommandEasel settings** to edit `config.toml`. Ch
 | `animations` | `true` | Smooth movement of the selection |
 | `auto_update` | `true` | Install new versions by itself |
 | `search_url` | Google | Web search address. `{}` is replaced by what you typed |
+| `dictionary` | `true` | Look up Japanese words on jisho.org |
 
 Under `[convert]`:
 

@@ -25,6 +25,7 @@ Press Alt+Space and type what you want. There are no prefixes to learn.
 - **Answers as you type**: currencies, units, heights, time zones and sums, in your own currency and time zone.
 - **Files**: instant results from [Everything](https://www.voidtools.com), with programs listed first.
 - **Clipboard history**: search everything Windows remembers, including the text inside copied pictures.
+- **Japanese dictionary**: type `可愛い` or `あどけ` to see what it means.
 - **Timers**: `10 min pasta` rings even if CommandEasel is closed.
 - **Wrong keyboard language**: `يهسؤخقي` still finds Discord, for any layout Windows has installed.
 - **Small and native**: a 180 KB download that keeps about 9 MB of memory reserved between uses. No Electron, no web view.
@@ -75,6 +76,7 @@ Type `commandeasel` in the palette and open **CommandEasel settings**. Changes a
 | `theme` | `auto` | `day`, `night`, or follow Windows |
 | `auto_update` | `true` | Install new versions by itself |
 | `search_url` | Google | Web search address, with `{}` for the text |
+| `dictionary` | `true` | Look up Japanese words on jisho.org |
 | `convert.currency` | `auto` | Home currency, such as `EUR` |
 | `convert.time_zone` | `auto` | Home time zone, such as `tokyo` |
 
@@ -125,6 +127,7 @@ The last line also deletes your settings and history.
 | `5'11`, `70kg`, `100f to c` | Heights, units and temperatures |
 | `3pm est`, `time in tokyo` | Time zones |
 | `150 + 15%`, `20% of 150` | Calculator |
+| `可愛い`, `食べました` | What a Japanese word means |
 | `5 min pasta`, `timers` | Start a timer, or see the running ones |
 | `clipboard` | Clipboard history. Enter pastes |
 | `ping 8.8.8.8`, `regedit` | Run a command |
@@ -166,7 +169,7 @@ Searching takes about 0.25 ms per typed letter, and drawing the window about 1 m
 
 ## Privacy
 
-Everything happens on your PC, and there is no telemetry. CommandEasel goes online for two things: exchange rates from [open.er-api.com](https://www.exchangerate-api.com/docs/free), and new versions from GitHub. What you type is only sent somewhere when you choose to search the web.
+Everything happens on your PC, and there is no telemetry. CommandEasel goes online for three things: exchange rates from [open.er-api.com](https://www.exchangerate-api.com/docs/free), new versions from GitHub, and Japanese words, which are looked up on [jisho.org](https://jisho.org) as you type them (`dictionary = false` turns that off). Nothing else you type is sent anywhere unless you choose to search the web.
 
 ## Learn more
 

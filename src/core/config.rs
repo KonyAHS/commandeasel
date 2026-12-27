@@ -13,6 +13,8 @@ pub struct Config {
     /// Install new GitHub releases by itself.
     pub auto_update: bool,
     pub search_url: String,
+    /// Look up Japanese words on jisho.org.
+    pub dictionary: bool,
     pub convert: Convert,
     pub files: Files,
 }
@@ -56,6 +58,7 @@ impl Default for Config {
             animations: true,
             auto_update: true,
             search_url: "https://www.google.com/search?q={}".into(),
+            dictionary: true,
             convert: Convert::default(),
             files: Files::default(),
         }
@@ -183,6 +186,7 @@ impl Config {
                 ("animations", &mut c.animations),
                 ("auto_update", &mut c.auto_update),
                 ("search_url", &mut c.search_url),
+                ("dictionary", &mut c.dictionary),
                 ("convert", &mut c.convert),
                 ("files", &mut c.files),
             ],

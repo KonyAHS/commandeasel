@@ -1,5 +1,5 @@
 //! Developer tools that run the real engine and renderer without a window:
-//!   --shot out.png [--day|--night] [--scope id] [--select n] [--pane n] [--scale 2] query...
+//!   --shot out.png [--day|--night] [--scope id] [--select n] [--pane n] [--scale 2] [--wait ms] query...
 //!   --bench query...
 //!   --export-icon out.ico
 //!   --answers queries.txt     what the converter makes of each line
@@ -113,7 +113,7 @@ pub fn run(tool: &str, args: &[String]) -> Result<()> {
 
 fn shot(kit: &Kit, args: &[String]) -> Result<()> {
     let mut theme = theme::current();
-    let (mut scope, mut select, mut pane, mut scale) = (None, 0, None, 1.5f32);
+    let (mut scope, mut select, mut pane, mut scale, mut wait) = (None, 0, None, 1.5f32, 0);
     let mut words = Vec::new();
     let mut it = args[1..].iter();
     while let Some(a) = it.next() {
@@ -124,12 +124,18 @@ fn shot(kit: &Kit, args: &[String]) -> Result<()> {
             "--select" => select = it.next().and_then(|v| v.parse().ok()).unwrap_or(0),
             "--pane" => pane = it.next().and_then(|v| v.parse().ok()),
             "--scale" => scale = it.next().and_then(|v| v.parse().ok()).unwrap_or(1.0),
+            // For answers from the internet.
+            "--wait" => wait = it.next().and_then(|v| v.parse().ok()).unwrap_or(0),
             _ => words.push(a.as_str()),
         }
     }
     let query = words.join(" ");
     let mut session = Session::new();
-    let items = session.search(&query, scope.as_deref());
+    let mut items = session.search(&query, scope.as_deref());
+    if wait > 0 {
+        std::thread::sleep(Duration::from_millis(wait));
+        items = session.engine.current(&query, scope.as_deref());
+    }
     let name = scope.as_deref().and_then(|s| session.engine.scope(s));
     let out = Offscreen::new(WIDTH, HEIGHT, scale);
     let state = State {
