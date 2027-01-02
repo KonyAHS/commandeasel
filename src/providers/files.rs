@@ -18,17 +18,18 @@ pub fn item(path: &str, folder: bool, subtitle: String) -> Item {
     let own = || path.to_string();
     let (a, b, c, d) = (own(), own(), own(), own());
     let ext = p.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
-    let mut item = Item::new(
-        format!("files:{path}"),
-        name,
-        if folder { "Folder" } else { "File" },
-        Icon::Shell(own()),
-    )
-    .subtitle(subtitle)
-    .task(Task::detached("Open", "open", '\u{e8a7}', move || {
-        shell::open(&a);
-    }))
-    .task(Task::detached("Show in folder", "show", '\u{e838}', move || shell::reveal(&b)));
+    // Asking for a share's icon signs in to that server, and this runs on every keystroke
+    // of a half-typed name. Only opening it may do that.
+    let icon = match path.starts_with(r"\\") {
+        true => Icon::Glyph(if folder { '\u{e8b7}' } else { '\u{e7c3}' }, Tone::Orange),
+        false => Icon::Shell(own()),
+    };
+    let mut item = Item::new(format!("files:{path}"), name, if folder { "Folder" } else { "File" }, icon)
+        .subtitle(subtitle)
+        .task(Task::detached("Open", "open", '\u{e8a7}', move || {
+            shell::open(&a);
+        }))
+        .task(Task::detached("Show in folder", "show", '\u{e838}', move || shell::reveal(&b)));
     if folder {
         item = item.task(Task::detached("Open in Terminal", "open", '\u{e756}', move || {
             shell::execute(None, "wt.exe", &format!("-d \"{}\"", d.trim_end_matches('\\')));
@@ -146,8 +147,27 @@ impl Provider for Files {
 
     fn resolve(&self, id: &str) -> Option<Item> {
         let path = id.strip_prefix("files:")?;
+        // This runs while the palette opens. A server that is off would hold that up for seconds.
+        if shell::is_remote(path) {
+            return Some(item(path, Path::new(path).extension().is_none(), "Network location".into()));
+        }
         let meta = std::fs::metadata(path).ok()?;
         let dir = Path::new(path).parent().map(|d| d.to_string_lossy().into_owned()).unwrap_or_default();
         Some(item(path, meta.is_dir(), dir))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn shares_are_not_contacted_before_they_are_opened() {
+        assert!(matches!(item(r"\\server\share", true, String::new()).icon, Icon::Glyph(..)));
+        assert!(matches!(item(r"C:\Windows", true, String::new()).icon, Icon::Shell(_)));
+        // The server does not exist, so a probe would find nothing and drop the item.
+        let shown = Files.resolve(r"files:\\no-such-server.invalid\share").unwrap();
+        assert_eq!((shown.kind, shown.subtitle.as_str()), ("Folder", "Network location"));
+        assert_eq!(Files.resolve(r"files:\\no-such-server.invalid\share\a.pdf").unwrap().kind, "File");
+        assert!(Files.resolve(r"files:C:\no such folder").is_none());
     }
 }

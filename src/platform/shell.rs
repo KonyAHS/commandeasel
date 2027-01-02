@@ -6,6 +6,7 @@ use std::sync::{OnceLock, mpsc};
 use windows::Win32::Foundation::SIZE;
 use windows::Win32::Graphics::Gdi::*;
 use windows::Win32::Storage::EnhancedStorage::PKEY_Link_TargetParsingPath;
+use windows::Win32::Storage::FileSystem::GetDriveTypeW;
 use windows::Win32::System::Com::{CoTaskMemFree, IBindCtx};
 use windows::Win32::UI::Shell::*;
 use windows::Win32::UI::WindowsAndMessaging::{SW_SHOWNORMAL, WM_APP};
@@ -58,6 +59,17 @@ pub fn execute(verb: Option<&str>, file: &str, args: &str) -> bool {
 
 pub fn open(target: &str) -> bool {
     execute(None, target, "")
+}
+
+/// True for shares and mapped network drives. Does not contact the server.
+pub fn is_remote(path: &str) -> bool {
+    const DRIVE_REMOTE: u32 = 4;
+    let b = path.as_bytes();
+    path.starts_with(r"\\")
+        || b.len() >= 3 && b[1] == b':' && b[2] == b'\\' && {
+            let root = wide(&path[..3]);
+            unsafe { GetDriveTypeW(PCWSTR(root.as_ptr())) == DRIVE_REMOTE }
+        }
 }
 
 /// Opens Explorer with the file selected.
